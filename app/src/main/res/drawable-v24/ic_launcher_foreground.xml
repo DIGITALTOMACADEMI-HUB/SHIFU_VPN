@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Hexagone ARES -->
+    <path
+        android:pathData="M54.00,24.00L79.98,39.00L79.98,69.00L54.00,84.00L28.02,69.00L28.02,39.00Z"
+        android:strokeColor="#FFF03E4C"
+        android:strokeWidth="3"
+        android:strokeLineJoin="round" />
+
+    <!-- Lettre A (trou découpé) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54.00,35.10L75.00,72.90L65.90,72.90L61.70,65.20L46.30,65.20L42.10,72.90L33.00,72.90ZM54.00,49.10L58.55,57.50L49.45,57.50Z" />
+</vector>
