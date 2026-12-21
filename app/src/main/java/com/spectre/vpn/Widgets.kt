@@ -444,7 +444,7 @@ class SplashView(context: Context) : View(context) {
         val k = r / 40f
         ghostPaint.color = Color.WHITE
         ghostPaint.alpha = (255 * progress).toInt()
-        canvas.drawPath(shifuMarkPath(cx, cy, k), ghostPaint)
+        canvas.drawPath(aresMarkPath(cx, cy, k), ghostPaint)
 
         titlePaint.alpha = (255 * progress).toInt()
         canvas.drawText("SHIFU VPN", cx, cy + r + 56f * density, titlePaint)
@@ -517,8 +517,8 @@ class LogoView(context: Context) : View(context) {
         canvas.drawRoundRect(0f, 0f, w, h, size * 0.24f, size * 0.24f, bgPaint)
 
         ringPaint.strokeWidth = 3f * k
-        canvas.drawPath(shifuHexPath(cx, cy, 40f * k), ringPaint)
+        canvas.drawPath(aresHexPath(cx, cy, 40f * k), ringPaint)
 
-        canvas.drawPath(shifuMarkPath(cx, cy, k * 0.8f), ghostPaint)
+        canvas.drawPath(aresMarkPath(cx, cy, k * 0.8f), ghostPaint)
     }
 }
