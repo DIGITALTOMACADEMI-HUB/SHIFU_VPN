@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#0C1523</color>
+    <color name="colorPrimaryDark">#060B15</color>
+    <color name="colorAccent">#34E0A1</color>
+
+    <color name="spectreBackground">#060B15</color>
+    <color name="spectreCard">#0C1523</color>
+    <color name="spectreAccent">#34E0A1</color>
+</resources>

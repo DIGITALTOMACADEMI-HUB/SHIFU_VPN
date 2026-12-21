@@ -1,0 +1,16 @@
+<resources>
+
+    <!-- Thème sombre sans barre d'action : l'interface est dessinée par l'application -->
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/spectreBackground</item>
+        <item name="android:statusBarColor">@color/spectreBackground</item>
+        <item name="android:navigationBarColor">@color/spectreCard</item>
+        <item name="android:colorAccent">@color/spectreAccent</item>
+    </style>
+
+    <style name="AppTheme.Splash" parent="AppTheme">
+        <item name="android:windowBackground">@color/spectreBackground</item>
+        <item name="android:navigationBarColor">@color/spectreBackground</item>
+    </style>
+
+</resources>
