@@ -1,0 +1,59 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # Le projet utilise Gradle 6.1.1 + plugin Android 4.0.0 : il faut Java 11 (pas 17)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 11
+
+      - name: Installer les outils Android
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-29" "build-tools;29.0.2"
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle', 'gradle/wrapper/gradle-wrapper.properties') }}
+
+      - name: Compiler (debug)
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Compiler (release, optionnel)
+        continue-on-error: true
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Renommer les APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/*.apk dist/AresVPN-debug.apk
+          cp app/build/outputs/apk/release/*.apk dist/AresVPN-release.apk || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AresVPN-apk
+          path: dist/*.apk
+
+      # Quand tu pousses un tag (ex. v1.1) : l'APK est publié dans l'onglet Releases
+      - name: Publier la release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.apk
