@@ -1,0 +1,585 @@
+package com.v2ray.ang.service
+
+import android.content.Context
+import android.os.ParcelFileDescriptor
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.contracts.Tun2SocksControl
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.util.LogUtil
+import java.io.File
+
+/**
+ * Manages the tun2socks process that handles VPN traffic
+ */
+class TProxyService(
+    private val context: Context,
+    private val vpnInterface: ParcelFileDescriptor,
+    private val isRunningProvider: () -> Boolean,
+    private val restartCallback: () -> Unit
+) : Tun2SocksControl {
+    companion object {
+        @JvmStatic
+        @Suppress("FunctionName")
+        private external fun TProxyStartService(configPath: String, fd: Int): Boolean
+
+        @JvmStatic
+        @Suppress("FunctionName")
+        private external fun TProxyStopService(): Boolean
+
+        @JvmStatic
+        @Suppress("FunctionName")
+        private external fun TProxyIsRunning(): Boolean
+
+        @JvmStatic
+        @Suppress("FunctionName")
+        private external fun TProxyGetStats(): LongArray?
+
+        init {
+            System.loadLibrary("hev-socks5-tunnel")
+        }
+    }
+
+    /**
+     * Starts the tun2socks process with the appropriate parameters.
+     */
+    override fun startTun2Socks() {
+//        LogUtil.i(AppConfig.TAG, "Starting HevSocks5Tunnel via JNI")
+
+        val configContent = buildConfig()
+        val configFile = File(context.filesDir, "hev-socks5-tunnel.yaml").apply {
+            writeText(configContent)
+        }
+//        LogUtil.i(AppConfig.TAG, "Config file created: ${configFile.absolutePath}")
+        LogUtil.d(AppConfig.TAG, "HevSocks5Tunnel Config content:\n$configContent")
+
+        try {
+//            LogUtil.i(AppConfig.TAG, "TProxyStartService...")
+            TProxyStartService(configFile.absolutePath, vpnInterface.fd)
+        } catch (e: Exception) {
+            LogUtil.e(AppConfig.TAG, "HevSocks5Tunnel exception: ${e.message}")
+        }
+    }
+
+    private fun buildConfig(): String {
+        val socksPort = SettingsManager.getSocksPort()
+        val socksUsername = SettingsManager.getSocksUsername()
+        val socksPassword = SettingsManager.getSocksPassword()
+        val vpnConfig = SettingsManager.getCurrentVpnInterfaceAddressConfig()
+        val escapedSocksUsername = socksUsername?.replace("'", "''")
+        val escapedSocksPassword = socksPassword?.replace("'", "''")
+        return buildString {
+            appendLine("tunnel:")
+            appendLine("  mtu: ${SettingsManager.getVpnMtu()}")
+            appendLine("  ipv4: ${vpnConfig.ipv4Client}")
+
+            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_IPV6_ENABLED)) {
+                appendLine("  ipv6: '${vpnConfig.ipv6Client}'")
+            }
+
+            appendLine("socks5:")
+            appendLine("  port: ${socksPort}")
+            appendLine("  address: ${AppConfig.LOOPBACK}")
+            appendLine("  udp: 'udp'")
+            if (escapedSocksUsername != null && escapedSocksPassword != null) {
+                appendLine("  username: '${escapedSocksUsername}'")
+                appendLine("  password: '${escapedSocksPassword}'")
+            }
+
+            // Read-write timeout settings
+            val timeoutSetting = MmkvManager.decodeSettingsString(AppConfig.PREF_HEV_TUNNEL_RW_TIMEOUT) ?: AppConfig.HEVTUN_RW_TIMEOUT
+            val parts = timeoutSetting.split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            val tcpTimeout = parts.getOrNull(0)?.toIntOrNull() ?: 300
+            val udpTimeout = parts.getOrNull(1)?.toIntOrNull() ?: 60
+
+            appendLine("misc:")
+            appendLine("  tcp-read-write-timeout: ${tcpTimeout * 1000}")
+            appendLine("  udp-read-write-timeout: ${udpTimeout * 1000}")
+            appendLine("  log-level: ${MmkvManager.decodeSettingsString(AppConfig.PREF_HEV_TUNNEL_LOGLEVEL, AppConfig.DEFAULT_HEV_TUNNEL_LOGLEVEL)}")
+        }
+    }
+
+    /**
+     * Stops the tun2socks process
+     */
+    override fun stopTun2Socks() {
+        try {
+            LogUtil.i(AppConfig.TAG, "TProxyStopService...")
+            TProxyStopService()
+        } catch (e: Exception) {
+            LogUtil.e(AppConfig.TAG, "Failed to stop hev-socks5-tunnel", e)
+        }
+    }
+}
+=====COREVPN=====
+package com.v2ray.ang.service
+
+import android.annotation.SuppressLint
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Network
+import android.net.ProxyInfo
+import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.os.StrictMode
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.AppConfig.LOOPBACK
+import com.v2ray.ang.BuildConfig
+import com.v2ray.ang.contracts.ServiceControl
+import com.v2ray.ang.contracts.Tun2SocksControl
+import com.v2ray.ang.core.CoreServiceManager
+import com.v2ray.ang.handler.AppLocaleManager
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.NotificationManager
+import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.root.RootLanSharing
+import com.v2ray.ang.util.LogUtil
+import com.v2ray.ang.util.Utils
+import java.lang.ref.SoftReference
+import java.util.concurrent.atomic.AtomicBoolean
+
+@SuppressLint("VpnServicePolicy")
+class CoreVpnService : VpnService(), ServiceControl {
+    private lateinit var mInterface: ParcelFileDescriptor
+    private var isRunning = false
+    private var tun2SocksService: Tun2SocksControl? = null
+    private val isStartingLock = AtomicBoolean(false)
+
+    override fun onCreate() {
+        super.onCreate()
+        LogUtil.i(AppConfig.TAG, "StartCore-VPN: Service created")
+        val policy = StrictMode.ThreadPolicy.Builder().permitAll().build()
+        StrictMode.setThreadPolicy(policy)
+        CoreServiceManager.serviceControl = SoftReference(this)
+    }
+
+    override fun onRevoke() {
+        LogUtil.w(AppConfig.TAG, "StartCore-VPN: Permission revoked")
+        stopAllService()
+    }
+
+//    override fun onLowMemory() {
+//        stopV2Ray()
+//        super.onLowMemory()
+//    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        LogUtil.i(AppConfig.TAG, "StartCore-VPN: Service destroyed")
+
+        // Ensure VPN interface is properly closed when the service is destroyed without
+        // going through stopAllService() (e.g. when killed unexpectedly). isRunning is
+        // set to false at the start of stopAllService(), so this guard prevents a double-close.
+        if (isRunning) {
+            try {
+                if (::mInterface.isInitialized) {
+                    mInterface.close()
+                    LogUtil.i(AppConfig.TAG, "StartCore-VPN: VPN interface closed in onDestroy")
+                }
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "StartCore-VPN: Failed to close interface in onDestroy", e)
+            }
+        }
+
+        unlockStart()
+        NotificationManager.cancelNotification()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        NotificationManager.ensureForeground()
+        // Always-on VPN restarts from OS deliver intent.action == SERVICE_INTERFACE or null intent.
+        // Reset any stuck start lock left by a killed process to allow setupVpnService() to run.
+        val isSystemVpnStart = intent == null || intent.action == SERVICE_INTERFACE
+        if (isSystemVpnStart) {
+            unlockStart()
+        }
+        if (!tryLockStart()) {
+            LogUtil.w(AppConfig.TAG, "StartCore-VPN: Start already in progress")
+            return START_NOT_STICKY
+        }
+        LogUtil.i(AppConfig.TAG, "StartCore-VPN: Service command received, systemVpnStart=$isSystemVpnStart")
+        if (!setupVpnService()) {
+            unlockStart()
+            // Stop service if setup fails to avoid infinite restart loops (START_STICKY)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        startService()
+        return START_STICKY
+    }
+
+    override fun getService(): Service {
+        return this
+    }
+
+    override fun startService() {
+        if (!::mInterface.isInitialized) {
+            LogUtil.e(AppConfig.TAG, "StartCore-VPN: Interface not initialized")
+            return
+        }
+        if (!CoreServiceManager.startCoreLoop(mInterface)) {
+            LogUtil.e(AppConfig.TAG, "StartCore-VPN: Failed to start core loop")
+            stopAllService()
+            return
+        }
+
+        // Start LAN sharing if enabled in settings
+        RootLanSharing.startClientSharing(this)
+    }
+
+    override fun stopService() {
+        stopAllService(true)
+    }
+
+    override fun vpnProtect(socket: Int): Boolean {
+        return protect(socket)
+    }
+
+    override fun setUnderlyingNetworks(networks: Array<Network>?): Boolean {
+        return super<VpnService>.setUnderlyingNetworks(networks)
+    }
+
+    override fun attachBaseContext(newBase: Context?) {
+        val context = newBase?.let(AppLocaleManager::localizedContext)
+        super.attachBaseContext(context)
+    }
+
+    /**
+     * Sets up the VPN service.
+     * Prepares the VPN and configures it if preparation is successful.
+     */
+    private fun setupVpnService(): Boolean {
+        val prepare = prepare(this)
+        if (prepare != null) {
+            LogUtil.e(AppConfig.TAG, "StartCore-VPN: Permission not granted")
+            return false
+        }
+
+        if (configureVpnService() != true) {
+            LogUtil.e(AppConfig.TAG, "StartCore-VPN: Configuration failed")
+            return false
+        }
+
+        runTun2socks()
+        return true
+    }
+
+    /**
+     * Configures the VPN service.
+     * @return True if the VPN service was configured successfully, false otherwise.
+     */
+    private fun configureVpnService(): Boolean {
+        val builder = Builder()
+
+        // Configure network settings (addresses, routing and DNS)
+        configureNetworkSettings(builder)
+
+        // Configure app-specific settings (session name and per-app proxy)
+        configurePerAppProxy(builder)
+
+        // Close the old interface since the parameters have been changed
+        try {
+            if (::mInterface.isInitialized) {
+                mInterface.close()
+            }
+        } catch (e: Exception) {
+            LogUtil.w(AppConfig.TAG, "Failed to close old interface", e)
+        }
+
+        // Configure platform-specific features
+        configurePlatformFeatures(builder)
+
+        // Create a new interface using the builder and save the parameters
+        try {
+            mInterface = builder.establish()!!
+            isRunning = true
+            return true
+        } catch (e: Exception) {
+            LogUtil.e(AppConfig.TAG, "Failed to establish VPN interface", e)
+            stopAllService()
+        }
+        return false
+    }
+
+    /**
+     * Configures the basic network settings for the VPN.
+     * This includes IP addresses, routing rules, and DNS servers.
+     *
+     * @param builder The VPN Builder to configure
+     */
+    private fun configureNetworkSettings(builder: Builder) {
+        val vpnConfig = SettingsManager.getCurrentVpnInterfaceAddressConfig()
+        val bypassLan = SettingsManager.routingRulesetsBypassLan()
+
+        // Configure IPv4 settings
+        builder.setMtu(SettingsManager.getVpnMtu())
+        builder.addAddress(vpnConfig.ipv4Client, 30)
+
+        // Configure routing rules
+        if (bypassLan) {
+            AppConfig.ROUTED_IP_LIST.forEach {
+                val addr = it.split('/')
+                builder.addRoute(addr[0], addr[1].toInt())
+            }
+        } else {
+            builder.addRoute("0.0.0.0", 0)
+        }
+
+        // Configure IPv6 if enabled
+        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_IPV6_ENABLED) == true) {
+            builder.addAddress(vpnConfig.ipv6Client, 126)
+            if (bypassLan) {
+                builder.addRoute("2000::", 3) // Currently only 1/8 of total IPv6 is in use
+                builder.addRoute("fc00::", 18) // Xray-core default FakeIPv6 Pool
+            } else {
+                builder.addRoute("::", 0)
+            }
+        }
+
+        // Configure DNS servers
+        //if (MmkvManager.decodeSettingsBool(AppConfig.PREF_LOCAL_DNS_ENABLED) == true) {
+        //  builder.addDnsServer(PRIVATE_VLAN4_ROUTER)
+        //} else {
+        SettingsManager.getVpnDnsServers().forEach {
+            if (Utils.isPureIpAddress(it)) {
+                builder.addDnsServer(it)
+            }
+        }
+
+        //builder.setSession(V2RayServiceManager.getRunningServerName())
+    }
+
+    /**
+     * Configures platform-specific VPN features for different Android versions.
+     *
+     * @param builder The VPN Builder to configure
+     */
+    private fun configurePlatformFeatures(builder: Builder) {
+        // Android Q (API 29) and above: Configure metering and HTTP proxy
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            builder.setMetered(false)
+            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_APPEND_HTTP_PROXY)) {
+                builder.setHttpProxy(ProxyInfo.buildDirectProxy(LOOPBACK, SettingsManager.getHttpPort()))
+            }
+        }
+    }
+
+    /**
+     * Configures per-app proxy rules for the VPN builder.
+     *
+     * - If per-app proxy is not enabled, disallow the VPN service's own package.
+     * - If no apps are selected, disallow the VPN service's own package.
+     * - If bypass mode is enabled, disallow all selected apps (including self).
+     * - If proxy mode is enabled, only allow the selected apps (excluding self).
+     *
+     * @param builder The VPN Builder to configure.
+     */
+    private fun configurePerAppProxy(builder: Builder) {
+        val selfPackageName = BuildConfig.APPLICATION_ID
+
+        // If per-app proxy is not enabled, disallow the VPN service's own package and return
+        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_PER_APP_PROXY) == false) {
+            builder.addDisallowedApplication(selfPackageName)
+            return
+        }
+
+        // If no apps are selected, disallow the VPN service's own package and return
+        val apps = MmkvManager.decodeSettingsStringSet(AppConfig.PREF_PER_APP_PROXY_SET)
+        if (apps.isNullOrEmpty()) {
+            builder.addDisallowedApplication(selfPackageName)
+            return
+        }
+
+        val bypassApps = MmkvManager.decodeSettingsBool(AppConfig.PREF_BYPASS_APPS)
+        // Handle the VPN service's own package according to the mode
+        if (bypassApps) apps.add(selfPackageName) else apps.remove(selfPackageName)
+
+        apps.forEach {
+            try {
+                if (bypassApps) {
+                    // In bypass mode, disallow the selected apps
+                    builder.addDisallowedApplication(it)
+                } else {
+                    // In proxy mode, only allow the selected apps
+                    builder.addAllowedApplication(it)
+                }
+            } catch (e: PackageManager.NameNotFoundException) {
+                LogUtil.e(AppConfig.TAG, "StartCore-VPN: Failed to configure app", e)
+            }
+        }
+    }
+
+    /**
+     * Runs the tun2socks process.
+     * Starts the tun2socks process with the appropriate parameters.
+     */
+    private fun runTun2socks() {
+        if (SettingsManager.isUsingHevTun()) {
+            tun2SocksService = TProxyService(
+                context = applicationContext,
+                vpnInterface = mInterface,
+                isRunningProvider = { isRunning },
+                restartCallback = { runTun2socks() }
+            )
+        } else {
+            tun2SocksService = null
+        }
+
+        tun2SocksService?.startTun2Socks()
+    }
+
+    private fun stopAllService(isForced: Boolean = true) {
+//        val configName = defaultDPreference.getPrefString(PREF_CURR_CONFIG_GUID, "")
+//        val emptyInfo = VpnNetworkInfo()
+//        val info = loadVpnNetworkInfo(configName, emptyInfo)!! + (lastNetworkInfo ?: emptyInfo)
+//        saveVpnNetworkInfo(configName, info)
+        unlockStart()
+        isRunning = false
+
+        tun2SocksService?.stopTun2Socks()
+        tun2SocksService = null
+
+        RootLanSharing.stopClientSharing(this)
+
+        CoreServiceManager.stopCoreLoop()
+
+        if (isForced) {
+            //stopSelf has to be called ahead of mInterface.close(). otherwise v2ray core cannot be stooped
+            //It's strage but true.
+            //This can be verified by putting stopself() behind and call stopLoop and startLoop
+            //in a row for several times. You will find that later created v2ray core report port in use
+            //which means the first v2ray core somehow failed to stop and release the port.
+            stopSelf()
+
+            // Add a small delay to allow the async core stop operation to complete
+            // before closing the VPN interface, preventing a race condition that can
+            // leave the VPN icon in the status bar after stopping the service.
+            try {
+                Thread.sleep(100)
+            } catch (e: InterruptedException) {
+                LogUtil.w(AppConfig.TAG, "StartCore-VPN: Sleep interrupted", e)
+            }
+
+            try {
+                if (::mInterface.isInitialized) {
+                    mInterface.close()
+                    LogUtil.i(AppConfig.TAG, "StartCore-VPN: VPN interface closed")
+                }
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "StartCore-VPN: Failed to close interface", e)
+            }
+        }
+    }
+
+    fun tryLockStart(): Boolean {
+        LogUtil.w(AppConfig.TAG, "StartCore-VPN: tryLockStart: ${isStartingLock.get()}")
+        return isStartingLock.compareAndSet(false, true)
+    }
+
+    fun unlockStart() {
+        isStartingLock.set(false)
+        LogUtil.w(AppConfig.TAG, "StartCore-VPN: unlockStart")
+    }
+}
+=====HEV=====
+=====ENGINE=====
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-25-     * Subsequent calls will be ignored silently.
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-26-     *
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-27-     */
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt:28:    fun initCoreEnv(context: Context?) {
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-29-        if (initialized.compareAndSet(false, true)) {
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-30-            try {
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-31-                Seq.setContext(context?.applicationContext)
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-32-                val assetPath = Utils.userAssetPath(context)
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-33-                val deviceId = Utils.getDeviceIdForXUDPBaseKey()
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt:34:                Libv2ray.initCoreEnv(assetPath, deviceId)
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-35-                LogUtil.i(AppConfig.TAG, "V2Ray core environment initialized successfully")
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-36-            } catch (e: Exception) {
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-37-                LogUtil.e(AppConfig.TAG, "Failed to initialize V2Ray core environment", e)
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-38-                initialized.set(false)
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-39-                throw e
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-40-            }
+--
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-89-     * @param handler The callback handler for core events
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-90-     * @return A new CoreController instance
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-91-     */
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt:92:    fun newCoreController(handler: CoreCallbackHandler): CoreController {
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-93-        return try {
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt:94:            Libv2ray.newCoreController(handler)
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-95-        } catch (e: Exception) {
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-96-            LogUtil.e(AppConfig.TAG, "Failed to create core controller", e)
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-97-            throw e
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-98-        }
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-99-    }
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreNativeManager.kt-100-}
+--
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-46-
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-47-object CoreServiceManager {
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-48-
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt:49:    private val coreController: CoreController = CoreNativeManager.newCoreController(CoreCallback())
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-50-    private val mMsgReceive = ReceiveMessageHandler()
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-51-    private var currentConfig: ProfileItem? = null
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-52-    private var processFinder: XrayProcessFinder? = null
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-53-    private var browserDialer: IDialerService? = null
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-54-    private var networkMonitor: NetworkMonitor? = null
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-55-    private val connectionTestScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+--
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-64-        set(value) {
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-65-            field = value
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-66-            val service = value?.get()?.getService()
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt:67:            CoreNativeManager.initCoreEnv(service)
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-68-            if (service != null && processFinder == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-69-                processFinder = XrayProcessFinder(service)
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-70-                coreController.registerProcessFinder(processFinder)
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-71-            }
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-72-        }
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-73-
+--
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-153-        if (dialerAddr.isNotNullEmpty()) {
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-154-            CoreNativeManager.reconcileBrowserDialer(dialerAddr)
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-155-        }
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt:156:        coreController.startLoop(result.content, tunFd)
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-157-
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-158-        if (!isRunning()) {
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-159-            error("Core failed to start")
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-160-        }
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-161-
+V2rayNG/app/src/main/java/com/v2ray/ang/core/CoreServiceManager.kt-162-        if (browserDialer != null) {
+--
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreTestService.kt-53-     */
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreTestService.kt-54-    override fun onCreate() {
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreTestService.kt-55-        super.onCreate()
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreTestService.kt:56:        CoreNativeManager.initCoreEnv(this)
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreTestService.kt-57-    }
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreTestService.kt-58-
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreTestService.kt-59-    /**
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreTestService.kt-60-     * Binds the service.
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreTestService.kt-61-     * @param intent The intent.
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreTestService.kt-62-     * @return The binder.
+--
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreVpnService.kt-335-        if (isForced) {
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreVpnService.kt-336-            //stopSelf has to be called ahead of mInterface.close(). otherwise v2ray core cannot be stooped
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreVpnService.kt-337-            //It's strage but true.
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreVpnService.kt:338:            //This can be verified by putting stopself() behind and call stopLoop and startLoop
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreVpnService.kt-339-            //in a row for several times. You will find that later created v2ray core report port in use
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreVpnService.kt-340-            //which means the first v2ray core somehow failed to stop and release the port.
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreVpnService.kt-341-            stopSelf()
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreVpnService.kt-342-
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreVpnService.kt-343-            // Add a small delay to allow the async core stop operation to complete
+V2rayNG/app/src/main/java/com/v2ray/ang/service/CoreVpnService.kt-344-            // before closing the VPN interface, preventing a race condition that can
+--
+V2rayNG/app/src/main/java/com/v2ray/ang/service/SubscriptionUpdateService.kt-45-
+V2rayNG/app/src/main/java/com/v2ray/ang/service/SubscriptionUpdateService.kt-46-    override fun onCreate() {
+V2rayNG/app/src/main/java/com/v2ray/ang/service/SubscriptionUpdateService.kt-47-        super.onCreate()
+V2rayNG/app/src/main/java/com/v2ray/ang/service/SubscriptionUpdateService.kt:48:        CoreNativeManager.initCoreEnv(this)
+V2rayNG/app/src/main/java/com/v2ray/ang/service/SubscriptionUpdateService.kt-49-    }
+V2rayNG/app/src/main/java/com/v2ray/ang/service/SubscriptionUpdateService.kt-50-
+V2rayNG/app/src/main/java/com/v2ray/ang/service/SubscriptionUpdateService.kt-51-    override fun onBind(intent: Intent?): IBinder? = null
+V2rayNG/app/src/main/java/com/v2ray/ang/service/SubscriptionUpdateService.kt-52-
+V2rayNG/app/src/main/java/com/v2ray/ang/service/SubscriptionUpdateService.kt-53-    override fun onDestroy() {
+V2rayNG/app/src/main/java/com/v2ray/ang/service/SubscriptionUpdateService.kt-54-        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService is being destroyed")

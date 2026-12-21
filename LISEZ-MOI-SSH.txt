@@ -1,0 +1,11 @@
+PROFIL SSH — compilation
+========================
+Rien à copier à la main : la bibliothèque SSH (org.connectbot:sshlib:2.2.48) est déclarée dans app/build.gradle.
+Gradle la télécharge automatiquement au premier build : il faut donc une connexion internet pendant la compilation.
+
+Si le build signale une erreur sur com.trilead.ssh2 (Connection.connect, createDynamicPortForwarder, ConnectionMonitor),
+envoie-la : seule la classe SshTunnel.kt dépend de cette bibliothèque.
+
+N'utilise PAS l'autre bibliothèque « org.connectbot.sshlib:sshlib 0.x » : c'est une autre API, incompatible avec ce code.
+
+Côté bot : remplace la commande /ssh-event par serveur/ssh/ssh-event.js (voir le LISEZ-MOI du dossier).
