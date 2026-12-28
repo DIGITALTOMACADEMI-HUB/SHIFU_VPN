@@ -233,4 +233,167 @@ object XrayConfig {
 
         return root.toString()
     }
+
+    /**
+     * Configuration avancée style injection (VLESS + WS + TLS via proxy HTTP upstream).
+     * Correspond au modèle fourni : DNS locaux, inbounds TUN/SOCKS/HTTP,
+     * outbound VLESS avec proxySettings vers un HTTP upstream avec en-têtes custom.
+     */
+    fun advancedInjection(
+        vlessAddress: String,
+        vlessPort: Int,
+        vlessId: String,
+        serverName: String,
+        wsPath: String,
+        upstreamAddress: String,
+        upstreamPort: Int,
+        extraHeaders: Map<String, String> = emptyMap(),
+        dnsServers: List<String> = listOf("tcp+local://129.0.183.251", "tcp+local://129.0.68.59"),
+        o: VpnOptions = VpnOptions()
+    ): String {
+        val root = JSONObject()
+
+        // DNS
+        val dns = JSONObject()
+        val dnsArr = JSONArray()
+        dnsServers.forEach { dnsArr.put(it) }
+        dns.put("servers", dnsArr)
+        dns.put("queryStrategy", "UseIPv4")
+        dns.put("serveStale", true)
+        dns.put("tag", "dns-in")
+        root.put("dns", dns)
+
+        // Inbounds (le TUN est géré par le service Android, on garde socks + http pour compat)
+        val inbounds = JSONArray()
+
+        val httpIn = JSONObject()
+        httpIn.put("tag", "http-in")
+        httpIn.put("listen", "0.0.0.0")
+        httpIn.put("port", 10809)
+        httpIn.put("protocol", "http")
+        httpIn.put("settings", JSONObject())
+        httpIn.put("sniffing", JSONObject().put("enabled", false))
+        inbounds.put(httpIn)
+
+        val socksIn = JSONObject()
+        socksIn.put("tag", "socks-inbound")
+        socksIn.put("listen", "127.0.0.1")
+        socksIn.put("port", 10808)
+        socksIn.put("protocol", "socks")
+        socksIn.put("settings", JSONObject().put("auth", "noauth").put("udp", true))
+        inbounds.put(socksIn)
+
+        root.put("inbounds", inbounds)
+
+        // Outbound VLESS
+        val user = JSONObject()
+        user.put("encryption", "none")
+        user.put("flow", "")
+        user.put("id", vlessId)
+        user.put("level", 8)
+
+        val vnext = JSONObject()
+        vnext.put("address", vlessAddress)
+        vnext.put("port", vlessPort)
+        vnext.put("users", JSONArray().put(user))
+
+        val tls = JSONObject()
+        tls.put("allowInsecure", true)
+        tls.put("serverName", serverName)
+
+        val ws = JSONObject()
+        ws.put("path", wsPath)
+        ws.put("headers", JSONObject().put("Host", serverName))
+
+        val stream = JSONObject()
+        stream.put("network", "ws")
+        stream.put("security", "tls")
+        stream.put("tlsSettings", tls)
+        stream.put("wsSettings", ws)
+
+        val vless = JSONObject()
+        vless.put("tag", "VLESS")
+        vless.put("protocol", "vless")
+        vless.put("settings", JSONObject().put("vnext", JSONArray().put(vnext)))
+        vless.put("streamSettings", stream)
+        vless.put("proxySettings", JSONObject().put("tag", "http-upstream").put("transportLayer", true))
+
+        // HTTP upstream (injection)
+        val upServer = JSONObject()
+        upServer.put("address", upstreamAddress)
+        upServer.put("port", upstreamPort)
+
+        val headers = JSONObject()
+        headers.put("Host", "$serverName:443")
+        headers.put("VLESS-Connection", "keep-alive")
+        headers.put("User-Agent", "FBAV/0.0")
+        extraHeaders.forEach { (k, v) -> headers.put(k, v) }
+
+        val httpUp = JSONObject()
+        httpUp.put("tag", "http-upstream")
+        httpUp.put("protocol", "http")
+        httpUp.put("settings", JSONObject()
+            .put("servers", JSONArray().put(upServer))
+            .put("headers", headers))
+
+        // Autres outbounds
+        val dnsOut = JSONObject().put("tag", "dns-out").put("protocol", "dns")
+        val direct = JSONObject()
+            .put("tag", "direct")
+            .put("protocol", "freedom")
+            .put("settings", JSONObject().put("domainStrategy", "UseIP"))
+        val block = JSONObject()
+            .put("tag", "block")
+            .put("protocol", "blackhole")
+            .put("settings", JSONObject().put("response", JSONObject().put("type", "http")))
+
+        val outs = JSONArray()
+        outs.put(vless).put(httpUp).put(dnsOut).put(direct).put(block)
+        root.put("outbounds", outs)
+
+        // Routing
+        val routing = JSONObject()
+        routing.put("domainStrategy", "AsIs")
+        val rules = JSONArray()
+
+        // Bloquer multicast
+        rules.put(JSONObject()
+            .put("type", "field")
+            .put("outboundTag", "block")
+            .put("ip", JSONArray().put("224.0.0.0/4").put("ff00::/8")))
+
+        // DNS
+        rules.put(JSONObject()
+            .put("type", "field")
+            .put("inboundTag", JSONArray().put("tun").put("http-in"))
+            .put("port", 53)
+            .put("network", "tcp,udp")
+            .put("outboundTag", "dns-out"))
+
+        // Adresses privées en direct
+        val privateIps = JSONArray()
+        listOf(
+            "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
+            "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24",
+            "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24",
+            "224.0.0.0/4", "240.0.0.0/4", "::1/128", "fc00::/7", "fe80::/10"
+        ).forEach { privateIps.put(it) }
+        rules.put(JSONObject()
+            .put("type", "field")
+            .put("outboundTag", "direct")
+            .put("ip", privateIps))
+
+        // Tout le reste via VLESS
+        rules.put(JSONObject()
+            .put("type", "field")
+            .put("inboundTag", JSONArray().put("tun").put("http-in").put("dns-in"))
+            .put("network", "tcp,udp")
+            .put("outboundTag", "VLESS"))
+
+        routing.put("rules", rules)
+        root.put("routing", routing)
+
+        return root.toString()
+    }
+
 }

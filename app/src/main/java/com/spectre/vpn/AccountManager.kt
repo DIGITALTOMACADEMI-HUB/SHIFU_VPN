@@ -93,6 +93,21 @@ object AccountManager {
         prefs(context).edit().putString("accent", accent).apply()
     }
 
+    fun getLanguage(context: Context): String = prefs(context).getString("language", "fr") ?: "fr"
+
+    fun setLanguage(context: Context, lang: String) {
+        prefs(context).edit().putString("language", lang).apply()
+    }
+
+    fun getCustomXrayConfig(context: Context): String? =
+        prefs(context).getString("custom_xray_config", null)
+
+    fun setCustomXrayConfig(context: Context, json: String?) {
+        val e = prefs(context).edit()
+        if (json == null) e.remove("custom_xray_config") else e.putString("custom_xray_config", json)
+        e.apply()
+    }
+
     fun getMtu(context: Context): Int = prefs(context).getInt("mtu", 1500)
 
     fun setMtu(context: Context, mtu: Int) {

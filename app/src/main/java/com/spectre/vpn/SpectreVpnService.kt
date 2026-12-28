@@ -548,16 +548,27 @@ class SpectreVpnService : VpnService() {
     // =====================================================
 
     private fun buildConfig(sshPort: Int = 0): String? {
+        // Config Xray complète fournie par l'utilisateur (prioritaire)
+        val custom = AccountManager.getCustomXrayConfig(this)
+        if (!custom.isNullOrBlank() && custom.trim().startsWith("{")) {
+            AppLog.add("Utilisation de la config Xray personnalisée")
+            return custom
+        }
         val opts = VpnOptions(AccountManager.getDns(this), AccountManager.getMux(this))
         if (profile == AccountManager.PROFILE_SSH) {
             return if (sshPort > 0) XrayConfig.ssh(sshPort, opts) else null
         }
         if (profile == AccountManager.PROFILE_MTN) {
-            // Lien personnel enregistré : il remplace la configuration MTN Spectre
+            // Lien personnel (vless/vmess/trojan) : parse multi-protocoles
             val raw = AccountManager.getMtnVless(this)
             if (raw != null) {
-                val parsed = VlessParser.parse(raw).profile ?: return null
-                return XrayConfig.custom(parsed.outbound, opts)
+                val parsed = ProtocolParser.parse(raw)
+                if (parsed.outbound != null) {
+                    return XrayConfig.custom(parsed.outbound, opts)
+                }
+                // fallback VLESS pur
+                val v = VlessParser.parse(raw).profile ?: return null
+                return XrayConfig.custom(v.outbound, opts)
             }
             val mtnHost = AccountManager.getHost(this) ?: return null
             return XrayConfig.mtn(mtnHost, opts)
