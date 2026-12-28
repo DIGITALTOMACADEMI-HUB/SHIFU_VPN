@@ -150,6 +150,8 @@ class ConnectButton(context: Context) : View(context) {
         strokeWidth = 4.5f * density
         strokeCap = Paint.Cap.ROUND
     }
+    private val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val rect = RectF()
 
     /** Texte affiché dans le disque, sous le symbole power (ex. « Connecter »). */
@@ -278,6 +280,21 @@ class ConnectButton(context: Context) : View(context) {
                 canvas.drawCircle(cx, cy, base + base * 0.45f * p, ringPaint)
             }
         }
+
+        // Halo lumineux et disque central profond pour un bouton premium plus lisible.
+        val diskRadius = base * 0.53f
+        glowPaint.color = accent
+        glowPaint.alpha = if (on) 42 else 30
+        canvas.drawCircle(cx, cy, diskRadius * (1.18f + pulse * 0.035f), glowPaint)
+        centerPaint.shader = LinearGradient(cx, cy - diskRadius, cx, cy + diskRadius,
+            if (on) Color.rgb(24, 92, 72) else Color.rgb(31, 39, 75),
+            if (on) Color.rgb(10, 48, 43) else Color.rgb(12, 18, 43), Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, diskRadius, centerPaint)
+        centerPaint.shader = null
+        ringPaint.color = accent
+        ringPaint.alpha = 110
+        ringPaint.strokeWidth = 1.5f * density
+        canvas.drawCircle(cx, cy, diskRadius, ringPaint)
 
         // Symbole power au centre (cyan)
         val hasCaption = caption.isNotEmpty()
@@ -421,23 +438,26 @@ class SplashView(context: Context) : View(context) {
         val cy = height / 2f - 40f * density
         val r = 62f * density * (0.8f + 0.2f * progress)
 
-        // Cercle retiré : uniquement le logo A et l'arc de progression
+        // Emblème SHIFU : lettre S blanche dans un anneau de progression animé.
         ringPaint.color = Palette.ACCENT
         ringPaint.alpha = 255
         rect.set(cx - r, cy - r, cx + r, cy + r)
         canvas.drawArc(rect, spin, 90f, false, ringPaint)
 
-        val k = r / 40f
         ghostPaint.color = if (Palette.isDark) Color.WHITE else Color.rgb(30, 32, 40)
         ghostPaint.alpha = (255 * progress).toInt()
-        canvas.drawPath(aresMarkPath(cx, cy, k), ghostPaint)
+        ghostPaint.textAlign = Paint.Align.CENTER
+        ghostPaint.typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
+        ghostPaint.textSize = r * 1.58f
+        val sBaseline = cy - (ghostPaint.ascent() + ghostPaint.descent()) / 2f
+        canvas.drawText("S", cx, sBaseline, ghostPaint)
 
         titlePaint.color = Palette.TEXT
         titlePaint.alpha = (255 * progress).toInt()
-        canvas.drawText("JOELTOM", cx, cy + r + 56f * density, titlePaint)
+        canvas.drawText("SHIFU VPN", cx, cy + r + 56f * density, titlePaint)
 
         subPaint.alpha = (200 * progress).toInt()
-        canvas.drawText("Connexion sécurisée", cx, cy + r + 84f * density, subPaint)
+        canvas.drawText(I18n.t("Connexion sécurisée", "Secure connection"), cx, cy + r + 84f * density, subPaint)
     }
 
     override fun onDetachedFromWindow() {

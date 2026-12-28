@@ -161,7 +161,7 @@ class MainActivity : Activity() {
         override fun run() {
             if (!dotsRunning) return
             dotsStep = (dotsStep + 1) % 4
-            stateText.text = dotsBase + ".".repeat(dotsStep)
+            stateText.text = I18n.auto(dotsBase) + ".".repeat(dotsStep)
             handler.postDelayed(this, 380)
         }
     }
@@ -352,7 +352,7 @@ class MainActivity : Activity() {
         bold: Boolean = false
     ): TextView {
         val t = TextView(this)
-        t.text = text
+        t.text = I18n.auto(text)
         t.textSize = sizeSp
         t.setTextColor(color)
         t.typeface = if (bold) Fonts.bold else Fonts.regular
@@ -510,7 +510,7 @@ class MainActivity : Activity() {
             if (err) Palette.ORANGE else Palette.ACCENT, 0
         )
 
-        bannerFull = message
+        bannerFull = I18n.auto(message)
         bannerTyped = 0
         bannerText.text = ""
         banner.visibility = View.VISIBLE
@@ -552,7 +552,7 @@ class MainActivity : Activity() {
 
     private fun button(text: String, color: Int): Button {
         val b = Button(this)
-        b.text = text
+        b.text = I18n.auto(text)
         b.textSize = 14f
         b.typeface = Fonts.bold
         b.letterSpacing = 0.04f
@@ -677,7 +677,7 @@ class MainActivity : Activity() {
         contactsBtn.setOnClickListener { showContactsDialog() }
         bar.addView(contactsBtn, LinearLayout.LayoutParams(dp(48), MATCH))
 
-        topTitle = label("JOELTOM", 17f, Palette.TEXT, true)
+        topTitle = label("SHIFU VPN", 17f, Palette.TEXT, true)
         topTitle.typeface = Fonts.bold
         topTitle.letterSpacing = 0.34f
         topTitle.gravity = Gravity.CENTER
@@ -918,11 +918,11 @@ class MainActivity : Activity() {
             tabUnders[k].visibility = if (on) View.VISIBLE else View.INVISIBLE
         }
         topTitle.text = when (index) {
-            PAGE_SETTINGS -> "PARAMÈTRES"
-            PAGE_SSH -> "ACCÈS SSH"
-            PAGE_ALERTS -> "ALERTES"
-            PAGE_LOGS -> "HISTORIQUE"
-            else -> "JOELTOM"
+            PAGE_SETTINGS -> I18n.t("PARAMÈTRES", "SETTINGS")
+            PAGE_SSH -> I18n.t("ACCÈS SSH", "SSH ACCESS")
+            PAGE_ALERTS -> I18n.t("ALERTES", "ALERTS")
+            PAGE_LOGS -> I18n.t("HISTORIQUE", "HISTORY")
+            else -> "SHIFU VPN"
         }
         renderVisiblePage()
         if (index == PAGE_ALERTS) renderAlerts()
@@ -2187,34 +2187,34 @@ class MainActivity : Activity() {
                 stopDots()
                 connectButton.state = ButtonState.ON
                 connectButton.caption = I18n.t("Déconnecter", "Disconnect")
-                setStateText("Connecté", Palette.GREEN)
+                setStateText(I18n.t("Connecté", "Connected"), Palette.GREEN)
                 statusDot.background = rounded(Palette.GREEN, 6)
-                pSessionState.text = "Connecté"
-                setProtect("● Protection active", Palette.GREEN)
+                pSessionState.text = I18n.t("Connecté", "Connected")
+                setProtect(I18n.t("● Protection active", "● Protected"), Palette.GREEN)
             }
             VpnStatus.CONNECTING, VpnStatus.STOPPING -> {
                 connectButton.state = ButtonState.CONNECTING
-                connectButton.caption = "Annuler"
+                connectButton.caption = I18n.t("Annuler", "Cancel")
                 val m = VpnState.message
                 val base = when {
-                    status == VpnStatus.STOPPING -> "Arrêt"
-                    preparing && VpnState.status == VpnStatus.IDLE -> "Préparation"
-                    m.isEmpty() -> "Connexion"
+                    status == VpnStatus.STOPPING -> I18n.t("Arrêt", "Stopping")
+                    preparing && VpnState.status == VpnStatus.IDLE -> I18n.t("Préparation", "Preparing")
+                    m.isEmpty() -> I18n.t("Connexion", "Connecting")
                     else -> m.trimEnd('…', '.', ' ')
                 }
                 startDots(base)
                 statusDot.background = rounded(Palette.ORANGE, 6)
-                pSessionState.text = "Connexion…"
-                setProtect("● Connexion en cours", Palette.ORANGE)
+                pSessionState.text = I18n.t("Connexion…", "Connecting…")
+                setProtect(I18n.t("● Connexion en cours", "● Connecting"), Palette.ORANGE)
             }
             else -> {
                 stopDots()
                 connectButton.state = ButtonState.OFF
                 connectButton.caption = I18n.t("Connecter", "Connect")
-                setStateText("Appuyez pour vous connecter", Palette.TEXT)
+                setStateText(I18n.t("Appuyez pour vous connecter", "Tap to connect"), Palette.TEXT)
                 statusDot.background = rounded(Palette.MUTED, 6)
-                pSessionState.text = "Déconnecté"
-                setProtect("● Non protégé", Palette.MUTED)
+                pSessionState.text = I18n.t("Déconnecté", "Disconnected")
+                setProtect(I18n.t("● Non protégé", "● Unprotected"), Palette.MUTED)
 
                 // Retour à l'état libre : on prépare déjà la prochaine connexion
                 if (lastStatus != VpnStatus.IDLE) SshPrewarm.warm(this)
@@ -2288,7 +2288,7 @@ class MainActivity : Activity() {
         busy = value
         downloadButton.isEnabled = !value
         downloadButton.alpha = if (value) 0.5f else 1f
-        downloadButton.text = if (value) "CHARGEMENT…" else "TÉLÉCHARGER LE PROFIL"
+        downloadButton.text = if (value) I18n.t("CHARGEMENT…", "LOADING…") else I18n.t("TÉLÉCHARGER LE PROFIL", "DOWNLOAD PROFILE")
     }
 
     // =====================================================

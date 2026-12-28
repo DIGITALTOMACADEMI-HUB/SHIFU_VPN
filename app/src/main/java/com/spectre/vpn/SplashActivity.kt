@@ -24,6 +24,7 @@ class SplashActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Fonts.init(this)
+        I18n.init(this)
         Palette.apply(AccountManager.getTheme(this), AccountManager.getAccent(this), false)
 
         // Pendant l'animation : on prépare déjà le moteur et le tunnel SSH
