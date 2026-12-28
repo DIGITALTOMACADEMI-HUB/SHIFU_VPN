@@ -6,5 +6,5 @@
 
     <color name="spectreBackground">#081224</color>
     <color name="spectreCard">#10203A</color>
-    <color name="spectreAccent">#00C8FF</color>
+    <color name="spectreAccent">#FF00FF</color>
 </resources>
