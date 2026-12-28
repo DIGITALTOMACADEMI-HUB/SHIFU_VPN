@@ -257,6 +257,7 @@ class MainActivity : Activity() {
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         Palette.apply(AccountManager.getTheme(this), AccountManager.getAccent(this), night)
+        I18n.init(this)
         window.statusBarColor = Palette.BG
         window.navigationBarColor = Palette.BG
 
@@ -679,18 +680,120 @@ class MainActivity : Activity() {
     }
 
     private fun showContactsDialog() {
-        val dialog = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle("PARAMÈTRES ET CONTACTS")
-            .setMessage("Telegram : https://t.me/SHIFU_VPN2\nWhatsApp : +237 654145540\nContact Telegram : @Scotpro3")
-            .setPositiveButton("Telegram") { _, _ ->
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/SHIFU_VPN2")))
-            }
-            .setNeutralButton("WhatsApp") { _, _ ->
-                openWhatsApp(null)
-            }
-            .setNegativeButton("Fermer", null)
-            .create()
-        dialog.show()
+        val d = Dialog(this)
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE)
+
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(24), dp(24), dp(24), dp(20))
+        box.background = neon(26, glassTop, glassBottom, withAlpha(Palette.ACCENT, 200), withAlpha(Palette.STROKE, 255), Palette.ACCENT, 0)
+
+        // Titre
+        val title = label(I18n.t("PARAMÈTRES ET CONTACTS", "SETTINGS & CONTACTS"), 18f, Palette.TEXT, true)
+        title.gravity = Gravity.CENTER
+        title.letterSpacing = 0.08f
+        box.addView(title)
+
+        val subtitle = label("Contactez le support SHIFU", 13f, Palette.MUTED)
+        subtitle.gravity = Gravity.CENTER
+        box.addView(subtitle, vlp(6))
+
+        // Séparateur
+        val sep = View(this)
+        sep.background = rounded(withAlpha(Palette.ACCENT, 80), 1)
+        val sepP = LinearLayout.LayoutParams(MATCH, dp(1))
+        sepP.topMargin = dp(16)
+        sepP.bottomMargin = dp(16)
+        box.addView(sep, sepP)
+
+        // Ligne Telegram
+        fun contactRow(iconText: String, labelText: String, value: String, onClick: () -> Unit): LinearLayout {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.setPadding(dp(12), dp(12), dp(12), dp(12))
+            row.background = neon(14, glassTop, glassBottom, withAlpha(Palette.ACCENT, 60), withAlpha(Palette.STROKE, 180), Palette.ACCENT2, 3)
+            row.setOnClickListener { onClick() }
+
+            val icon = label(iconText, 20f, Palette.ACCENT2, true)
+            icon.gravity = Gravity.CENTER
+            row.addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)))
+
+            val texts = LinearLayout(this)
+            texts.orientation = LinearLayout.VERTICAL
+            texts.addView(label(labelText, 12f, Palette.MUTED))
+            val valTv = label(value, 15f, Palette.TEXT, true)
+            texts.addView(valTv)
+            val tp = LinearLayout.LayoutParams(0, WRAP, 1f)
+            tp.leftMargin = dp(10)
+            row.addView(texts, tp)
+
+            val arrow = label("›", 22f, Palette.ACCENT2)
+            arrow.gravity = Gravity.CENTER
+            row.addView(arrow, LinearLayout.LayoutParams(dp(28), MATCH))
+
+            return row
+        }
+
+        val tg = contactRow("✈", "Telegram", "t.me/SHIFU_VPN2") {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/SHIFU_VPN2")))
+            d.dismiss()
+        }
+        box.addView(tg)
+
+        val wa = contactRow("💬", "WhatsApp", "+237 654145540") {
+            openWhatsApp(null)
+            d.dismiss()
+        }
+        box.addView(wa, vlp(10))
+
+        val ct = contactRow("@", "Contact Telegram", "@Scotpro3") {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Scotpro3")))
+            d.dismiss()
+        }
+        box.addView(ct, vlp(10))
+
+        // Boutons d'action
+        val buttons = LinearLayout(this)
+        buttons.orientation = LinearLayout.HORIZONTAL
+        buttons.gravity = Gravity.CENTER
+
+        val btnTg = button("Telegram", Palette.ACCENT)
+        btnTg.minHeight = dp(50)
+        btnTg.minimumHeight = dp(50)
+        btnTg.setOnClickListener {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/SHIFU_VPN2")))
+            d.dismiss()
+        }
+
+        val btnWa = button("WhatsApp", Palette.ACCENT2)
+        btnWa.minHeight = dp(50)
+        btnWa.minimumHeight = dp(50)
+        btnWa.setOnClickListener {
+            openWhatsApp(null)
+            d.dismiss()
+        }
+
+        buttons.addView(btnTg, half(0, 6))
+        buttons.addView(btnWa, half(6, 0))
+        box.addView(buttons, vlp(18))
+
+        val close = label("Fermer", 14f, Palette.MUTED, true)
+        close.gravity = Gravity.CENTER
+        close.setPadding(0, dp(12), 0, dp(4))
+        close.setOnClickListener { d.dismiss() }
+        box.addView(close)
+
+        d.setContentView(box)
+        d.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        d.window?.setLayout((resources.displayMetrics.widthPixels * 0.90f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
+        d.show()
+
+        // Animation d'apparition
+        box.alpha = 0f
+        box.scaleX = 0.90f
+        box.scaleY = 0.90f
+        box.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(280).setInterpolator(OvershootInterpolator(1.15f)).start()
     }
 
     private fun buildTabBar(): LinearLayout {
@@ -701,7 +804,12 @@ class MainActivity : Activity() {
         bar.elevation = dp(8).toFloat()
 
         val kinds = arrayOf(IconKind.HOME, IconKind.CLOCK, IconKind.USER, IconKind.BELL)
-        val names = arrayOf("Accueil", "Historique", "Profil", "Alertes")
+        val names = arrayOf(
+            I18n.t("Accueil", "Home"),
+            I18n.t("Historique", "History"),
+            I18n.t("Profil", "Profile"),
+            I18n.t("Alertes", "Alerts")
+        )
 
         for (i in names.indices) {
             val item = LinearLayout(this)
@@ -890,14 +998,14 @@ class MainActivity : Activity() {
         hero.addView(profileChip, chipParams)
 
         connectButton = ConnectButton(this)
-        connectButton.caption = "Connecter"
+        connectButton.caption = I18n.t("Connecter", "Connect")
         val bp = LinearLayout.LayoutParams(dp(290), dp(290))
         bp.gravity = Gravity.CENTER_HORIZONTAL
         bp.topMargin = dp(2)
         connectButton.setOnClickListener { onConnectClicked() }
         hero.addView(connectButton, bp)
 
-        stateText = label("Appuyez pour vous connecter", 20f, Palette.TEXT, true)
+        stateText = label(I18n.t("Appuyez pour vous connecter", "Tap to connect"), 20f, Palette.TEXT, true)
         stateText.gravity = Gravity.CENTER
         hero.addView(stateText, vlp(0))
 
@@ -910,7 +1018,7 @@ class MainActivity : Activity() {
         val timeIcon = IconView(this, IconKind.CLOCK)
         timeIcon.tint = Palette.MUTED
         timeRow.addView(timeIcon, LinearLayout.LayoutParams(dp(20), dp(20)))
-        val timeLabel = label("Durée de connexion", 14f, Palette.MUTED)
+        val timeLabel = label(I18n.t("Durée de connexion", "Connection time"), 14f, Palette.MUTED)
         val tll = LinearLayout.LayoutParams(WRAP, WRAP)
         tll.leftMargin = dp(10)
         timeRow.addView(timeLabel, tll)
@@ -924,7 +1032,7 @@ class MainActivity : Activity() {
         timeRow.addView(timerText, ttl)
         hero.addView(timeRow, vlp(18))
 
-        protectPill = label("● Non protégé", 12f, Palette.MUTED, true)
+        protectPill = label(I18n.t("● Non protégé", "● Unprotected"), 12f, Palette.MUTED, true)
         protectPill.gravity = Gravity.CENTER
         protectPill.setPadding(dp(14), dp(5), dp(14), dp(5))
         stylePill(protectPill, Palette.MUTED)
@@ -1343,16 +1451,16 @@ class MainActivity : Activity() {
 
         // Activation (visible tant qu'aucune clé n'est enregistrée)
         profActivate = card()
-        profActivate.addView(label("Activez votre accès", 16f, Palette.TEXT, true))
-        profActivate.addView(label("Collez la clé SSH reçue de l'administrateur pour débloquer votre forfait.", 13f, Palette.MUTED), vlp(4))
-        val act = button("Coller ma clé SSH", Palette.ACCENT)
+        profActivate.addView(label(I18n.t("Activez votre accès", "Activate your access"), 16f, Palette.TEXT, true))
+        profActivate.addView(label(I18n.t("Collez la clé SHIFU reçue de l'administrateur pour débloquer votre forfait.", "Paste the SHIFU key received from the administrator to unlock your plan."), 13f, Palette.MUTED), vlp(4))
+        val act = button(I18n.t("Coller ma clé SHIFU", "Paste my SHIFU key"), Palette.ACCENT)
         act.setOnClickListener { showSshKeyDialog() }
         profActivate.addView(act, vlp(12))
         p.addView(profActivate, vlp(12))
 
         // Expiration de l'appareil
         val dev = card()
-        dev.addView(label("Expiration de l'appareil", 12f, Palette.MUTED))
+        dev.addView(label(I18n.t("Expiration de l'appareil", "Device expiration"), 12f, Palette.MUTED))
         profDeviceExp = label("—", 22f, Palette.TEXT, true)
         dev.addView(profDeviceExp, vlp(6))
         profDeviceDays = label("", 12f, Palette.ACCENT2)
@@ -1408,19 +1516,17 @@ class MainActivity : Activity() {
         // Liste de réglages
         val rows = card()
         rows.setPadding(dp(14), dp(6), dp(14), dp(6))
-        rows.addView(settingsRow(IconKind.USER, Palette.ACCENT2, "Informations personnelles", null) { showPage(PAGE_SSH) })
+        rows.addView(settingsRow(IconKind.USER, Palette.ACCENT2, I18n.t("Informations personnelles", "Personal information"), null) { showPage(PAGE_SSH) })
         rows.addView(thinDivider(), LinearLayout.LayoutParams(MATCH, dp(1)))
-        rows.addView(settingsRow(IconKind.PHONE, Palette.ACCENT2, "Appareils autorisés", "1 appareil") { showDevices() })
+        rows.addView(settingsRow(IconKind.PHONE, Palette.ACCENT2, I18n.t("Appareils autorisés", "Authorized devices"), I18n.t("1 appareil", "1 device")) { showDevices() })
         rows.addView(thinDivider(), LinearLayout.LayoutParams(MATCH, dp(1)))
-        rows.addView(settingsRow(IconKind.SHIELD, Palette.ACCENT, "Sécurité & Connexion", null) { showPage(PAGE_SETTINGS) })
+        rows.addView(settingsRow(IconKind.SHIELD, Palette.ACCENT, I18n.t("Sécurité & Connexion", "Security & Connection"), null) { showPage(PAGE_SETTINGS) })
         rows.addView(thinDivider(), LinearLayout.LayoutParams(MATCH, dp(1)))
-        rows.addView(settingsRow(IconKind.BELL, Palette.ORANGE, "Notifications", null) { showPage(PAGE_ALERTS) })
+        rows.addView(settingsRow(IconKind.BELL, Palette.ORANGE, I18n.t("Notifications", "Notifications"), null) { showPage(PAGE_ALERTS) })
         rows.addView(thinDivider(), LinearLayout.LayoutParams(MATCH, dp(1)))
-        rows.addView(settingsRow(IconKind.KEY, Palette.GREEN, "Importer du presse-papier", "Lecture directe du presse-papier") { importFromClipboard() })
+        rows.addView(settingsRow(IconKind.GEAR, Palette.ACCENT2, I18n.t("Langue", "Language"), I18n.t("Français / English", "Français / English")) { switchLanguage() })
         rows.addView(thinDivider(), LinearLayout.LayoutParams(MATCH, dp(1)))
-        rows.addView(settingsRow(IconKind.GEAR, Palette.ACCENT2, "Langue", "Français / English") { switchLanguage() })
-        rows.addView(thinDivider(), LinearLayout.LayoutParams(MATCH, dp(1)))
-        rows.addView(settingsRow(IconKind.GEAR, Palette.ACCENT, "Thème / Couleur", "Changer l'accent") { changeTheme() })
+        rows.addView(settingsRow(IconKind.GEAR, Palette.ACCENT, I18n.t("Thème / Couleur", "Theme / Color"), I18n.t("Changer l'accent", "Change accent")) { changeTheme() })
         p.addView(rows, vlp(12))
 
         return p
@@ -1434,7 +1540,7 @@ class MainActivity : Activity() {
             profBadge.text = "● Inactif"
             profBadge.setTextColor(Palette.MUTED)
             profBadge.background = rounded(withAlpha(Palette.MUTED, 40), 14, Palette.MUTED, 1)
-            profSub.text = "Aucune clé SSH enregistrée"
+            profSub.text = I18n.t("Aucune clé SHIFU enregistrée", "No SHIFU key registered")
             profActivate.visibility = View.VISIBLE
             profDeviceExp.text = "—"
             profDeviceDays.text = ""
@@ -1489,7 +1595,7 @@ class MainActivity : Activity() {
         top.letterSpacing = 0.2f
         p.addView(top, vlp(0))
         p.addView(label("Alertes", 24f, Palette.TEXT, true), vlp(2))
-        p.addView(label("État de votre forfait et de la protection", 12f, Palette.MUTED), vlp(2))
+        p.addView(label(I18n.t("État de votre forfait et de la protection", "Status of your plan and protection"), 12f, Palette.MUTED), vlp(2))
         alertsBox = LinearLayout(this)
         alertsBox.orientation = LinearLayout.VERTICAL
         p.addView(alertsBox, vlp(14))
@@ -1530,7 +1636,7 @@ class MainActivity : Activity() {
             add(IconKind.SHIELD, Palette.GREEN, "Protection active", "Votre connexion est protégée.", false)
         }
         if (pr == null) {
-            add(IconKind.KEY, Palette.ACCENT2, "Accès non activé", "Collez votre clé SSH pour commencer.", true)
+            add(IconKind.KEY, Palette.ACCENT2, I18n.t("Accès non activé", "Access not activated"), I18n.t("Collez votre clé SHIFU pour commencer.", "Paste your SHIFU key to get started."), true)
         } else if (sshLimitReached()) {
             add(IconKind.WARN, Palette.RED, "Forfait terminé", "Votre quota ou votre durée est atteint. Mettez à jour avec une nouvelle clé.", true)
         } else {
@@ -2064,7 +2170,7 @@ class MainActivity : Activity() {
             VpnStatus.CONNECTED -> {
                 stopDots()
                 connectButton.state = ButtonState.ON
-                connectButton.caption = "Déconnecter"
+                connectButton.caption = I18n.t("Déconnecter", "Disconnect")
                 setStateText("Connecté", Palette.GREEN)
                 statusDot.background = rounded(Palette.GREEN, 6)
                 pSessionState.text = "Connecté"
@@ -2088,7 +2194,7 @@ class MainActivity : Activity() {
             else -> {
                 stopDots()
                 connectButton.state = ButtonState.OFF
-                connectButton.caption = "Connecter"
+                connectButton.caption = I18n.t("Connecter", "Connect")
                 setStateText("Appuyez pour vous connecter", Palette.TEXT)
                 statusDot.background = rounded(Palette.MUTED, 6)
                 pSessionState.text = "Déconnecté"
@@ -2503,7 +2609,7 @@ class MainActivity : Activity() {
             homePlan.text = "Aucun accès"
             setGiga("—", 0, "0%")
             homeBar.percent = 0
-            homeHint.text = "Collez votre clé SSH pour activer votre forfait."
+            homeHint.text = I18n.t("Collez votre clé SHIFU pour activer votre forfait.", "Paste your SHIFU key to activate your plan.")
             return
         }
         val used = sshUsedTotal()
@@ -2606,8 +2712,8 @@ class MainActivity : Activity() {
         top.addView(iconBox(IconKind.KEY, Palette.ACCENT), LinearLayout.LayoutParams(dp(52), dp(52)))
         val tt = LinearLayout(this)
         tt.orientation = LinearLayout.VERTICAL
-        tt.addView(label("Activez votre accès", 19f, Palette.TEXT, true))
-        tt.addView(label("Collez votre clé SSH pour commencer.", 13f, Palette.MUTED), vlp(2))
+        tt.addView(label(I18n.t("Activez votre accès", "Activate your access"), 19f, Palette.TEXT, true))
+        tt.addView(label(I18n.t("Collez votre clé SHIFU pour commencer.", "Paste your SHIFU key to get started."), 13f, Palette.MUTED), vlp(2))
         val ttp = LinearLayout.LayoutParams(0, WRAP, 1f)
         ttp.leftMargin = dp(14)
         top.addView(tt, ttp)
@@ -2657,7 +2763,7 @@ class MainActivity : Activity() {
         paste.setOnClickListener {
             val k = clipboardKey()
             if (k == null) {
-                say("Aucune clé SSH trouvée dans le presse-papiers", false)
+                say(I18n.t("Aucune clé SHIFU trouvée dans le presse-papiers", "No SHIFU key found in clipboard"), false)
             } else {
                 input.setText(k)
                 input.setSelection(k.length)
@@ -2876,7 +2982,7 @@ class MainActivity : Activity() {
         p.addView(sshUpdateButton, vlp(18))
         p.addView(sshMsg, vlp(10))
 
-        val change = button("Changer de clé SSH", Palette.STROKE)
+        val change = button(I18n.t("Changer de clé SHIFU", "Change SHIFU key"), Palette.STROKE)
         change.setOnClickListener { showSshKeyDialog() }
         p.addView(change, vlp(10))
 
@@ -2952,52 +3058,157 @@ class MainActivity : Activity() {
         }
 
         when {
-            text.startsWith("vless://", ignoreCase = true) -> {
-                val result = VlessParser.parse(text)
-                if (result.profile == null) {
-                    toast(result.error ?: "Lien VLESS invalide")
-                    return
-                }
-                AccountManager.saveMtnVless(this, text)
-                AccountManager.saveCustomConfig(this, text, "vless")
-                AccountManager.setActiveProfile(this, AccountManager.PROFILE_MTN)
-                toast("✓ Config VLESS enregistrée (${result.profile.summary})")
+            text.startsWith("{") && text.contains("outbounds") -> {
+                AccountManager.setCustomXrayConfig(this, text)
+                AccountManager.saveCustomConfig(this, text, "json")
+                toast("✓ Config Xray complète enregistrée")
                 renderAll()
             }
-            text.startsWith("vmess://", ignoreCase = true) -> {
-                AccountManager.saveCustomConfig(this, text, "vmess")
-                toast("✓ Config VMess enregistrée")
-            }
-            text.startsWith("trojan://", ignoreCase = true) -> {
-                AccountManager.saveCustomConfig(this, text, "trojan")
-                toast("✓ Config Trojan enregistrée")
-            }
-            text.startsWith("ss://", ignoreCase = true) -> {
-                AccountManager.saveCustomConfig(this, text, "shadowsocks")
-                toast("✓ Config Shadowsocks enregistrée")
-            }
-            text.startsWith("{") && text.contains("outbounds") -> {
-                AccountManager.saveCustomConfig(this, text, "json")
-                toast("✓ Config JSON (Xray) enregistrée")
-            }
             else -> {
-                toast("Format non reconnu.\nCollez un lien vless://, vmess://, trojan://, ss:// ou un JSON Xray.")
+                val parsed = ProtocolParser.parse(text)
+                if (parsed.outbound != null) {
+                    // Sauvegarde le lien et marque comme config personnalisée
+                    AccountManager.saveCustomConfig(this, text, parsed.outbound.optString("protocol", "custom"))
+                    AccountManager.setCustomXrayConfig(this, null) // on laisse le service construire
+                    // Stocke l'outbound sérialisé pour le service
+                    AccountManager.saveMtnVless(this, text) // réutilise le stockage existant
+                    AccountManager.setActiveProfile(this, AccountManager.PROFILE_MTN)
+                    toast("✓ ${parsed.summary ?: "Config"} enregistrée")
+                    renderAll()
+                } else {
+                    toast(parsed.error ?: "Format non reconnu")
+                }
             }
         }
     }
 
     private fun switchLanguage() {
-        // Simple toggle FR/EN – in full version use resources
-        toast("Langue : Français / English (fonction à étendre avec strings)")
+        val d = Dialog(this)
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE)
+
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(24), dp(22), dp(24), dp(18))
+        box.background = neon(26, glassTop, glassBottom, withAlpha(Palette.ACCENT, 200), withAlpha(Palette.STROKE, 255), Palette.ACCENT, 0)
+
+        val title = label(I18n.t("Choisir la langue", "Choose language"), 18f, Palette.TEXT, true)
+        title.gravity = Gravity.CENTER
+        box.addView(title)
+        box.addView(label(I18n.t("La langue de toute l'application sera changée.", "The language of the entire app will change."), 13f, Palette.MUTED), vlp(6))
+
+        fun langOption(code: String, name: String, flag: String): LinearLayout {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.setPadding(dp(14), dp(14), dp(14), dp(14))
+            val selected = I18n.lang == code
+            row.background = neon(14, glassTop, glassBottom, if (selected) withAlpha(Palette.ACCENT, 120) else withAlpha(Palette.ACCENT, 40), withAlpha(Palette.STROKE, 180), Palette.ACCENT2, 3)
+            row.setOnClickListener {
+                if (code != I18n.lang) {
+                    I18n.set(this, code)
+                    intent.putExtra("open_page", PAGE_PROFILE)
+                    recreate()
+                }
+                d.dismiss()
+            }
+            val icon = label(flag, 22f, Palette.TEXT)
+            icon.gravity = Gravity.CENTER
+            row.addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)))
+            val texts = LinearLayout(this)
+            texts.orientation = LinearLayout.VERTICAL
+            texts.addView(label(name, 16f, Palette.TEXT, true))
+            texts.addView(label(if (code == "fr") "Français" else "English", 12f, Palette.MUTED))
+            val tp = LinearLayout.LayoutParams(0, WRAP, 1f)
+            tp.leftMargin = dp(12)
+            row.addView(texts, tp)
+            if (selected) {
+                val check = label("✓", 18f, Palette.ACCENT2, true)
+                row.addView(check)
+            }
+            return row
+        }
+
+        box.addView(langOption("fr", "Français", "🇫🇷"), vlp(16))
+        box.addView(langOption("en", "English", "🇬🇧"), vlp(10))
+
+        val close = label(I18n.t("Fermer", "Close"), 14f, Palette.MUTED, true)
+        close.gravity = Gravity.CENTER
+        close.setPadding(0, dp(14), 0, dp(4))
+        close.setOnClickListener { d.dismiss() }
+        box.addView(close)
+
+        d.setContentView(box)
+        d.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        d.window?.setLayout((resources.displayMetrics.widthPixels * 0.88f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
+        d.show()
+        box.alpha = 0f
+        box.scaleX = 0.92f
+        box.scaleY = 0.92f
+        box.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(OvershootInterpolator(1.1f)).start()
     }
 
     private fun changeTheme() {
-        // Cycle accents or open dialog
+        val d = Dialog(this)
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE)
+
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(24), dp(22), dp(24), dp(18))
+        box.background = neon(26, glassTop, glassBottom, withAlpha(Palette.ACCENT, 200), withAlpha(Palette.STROKE, 255), Palette.ACCENT, 0)
+
+        val title = label(I18n.t("Thème / Couleur d'accent", "Theme / Accent color"), 18f, Palette.TEXT, true)
+        title.gravity = Gravity.CENTER
+        box.addView(title)
+        box.addView(label(I18n.t("Choisissez la couleur principale de l'application.", "Choose the main color of the application."), 13f, Palette.MUTED), vlp(6))
+
         val current = AccountManager.getAccent(this)
-        val choices = Palette.ACCENT_CHOICES
-        val idx = choices.indexOfFirst { it.first == current }.let { if (it < 0) 0 else (it + 1) % choices.size }
-        changeAppearance(null, choices[idx].first)
-        toast("Thème changé")
+        val grid = LinearLayout(this)
+        grid.orientation = LinearLayout.VERTICAL
+        grid.setPadding(0, dp(12), 0, 0)
+
+        var row: LinearLayout? = null
+        for ((i, choice) in Palette.ACCENT_CHOICES.withIndex()) {
+            if (i % 3 == 0) {
+                row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.gravity = Gravity.CENTER
+                grid.addView(row, vlp(8))
+            }
+            val item = LinearLayout(this)
+            item.orientation = LinearLayout.VERTICAL
+            item.gravity = Gravity.CENTER_HORIZONTAL
+            item.setPadding(dp(8), dp(6), dp(8), dp(6))
+            item.setOnClickListener {
+                if (choice.first != current) {
+                    changeAppearance(null, choice.first)
+                }
+                d.dismiss()
+            }
+            val dot = View(this)
+            val selected = choice.first == current
+            dot.background = rounded(choice.second, 28, if (selected) Palette.TEXT else Color.TRANSPARENT, if (selected) 3 else 0)
+            item.addView(dot, LinearLayout.LayoutParams(dp(48), dp(48)))
+            val name = label(choice.first.capitalize(), 12f, if (selected) Palette.TEXT else Palette.MUTED, selected)
+            name.gravity = Gravity.CENTER
+            item.addView(name, vlp(4))
+            row?.addView(item, LinearLayout.LayoutParams(0, WRAP, 1f))
+        }
+        box.addView(grid)
+
+        val close = label(I18n.t("Fermer", "Close"), 14f, Palette.MUTED, true)
+        close.gravity = Gravity.CENTER
+        close.setPadding(0, dp(16), 0, dp(4))
+        close.setOnClickListener { d.dismiss() }
+        box.addView(close)
+
+        d.setContentView(box)
+        d.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        d.window?.setLayout((resources.displayMetrics.widthPixels * 0.90f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
+        d.show()
+        box.alpha = 0f
+        box.scaleX = 0.92f
+        box.scaleY = 0.92f
+        box.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(OvershootInterpolator(1.1f)).start()
     }
 
     private fun switchRow(
@@ -3125,7 +3336,7 @@ class MainActivity : Activity() {
         val p = LinearLayout(this)
         p.orientation = LinearLayout.VERTICAL
 
-        p.addView(label("Paramètres", 24f, Palette.TEXT, true), vlp(0))
+        p.addView(label(I18n.t("Paramètres", "Settings"), 24f, Palette.TEXT, true), vlp(0))
 
         // Identifiant de l'appareil
         val idCard = framed("Identifiant de l'appareil")
@@ -3209,7 +3420,7 @@ class MainActivity : Activity() {
         // Profils et fichiers
         val files = framed("Mon accès")
         files.addView(
-            menuItem(IconKind.KEY, "Clé SSH", "Activer ou mettre à jour mon accès", Palette.GREEN) { showPage(PAGE_SSH) },
+            menuItem(IconKind.KEY, I18n.t("Clé SHIFU", "SHIFU key"), I18n.t("Activer ou mettre à jour mon accès", "Activate or update my access"), Palette.GREEN) { showPage(PAGE_SSH) },
             vlp(0)
         )
         files.addView(
@@ -3220,12 +3431,12 @@ class MainActivity : Activity() {
 
         // Données
         val data = framed("Données locales")
-        data.addView(label("Efface la clé SSH et le forfait enregistrés sur cet appareil. Les réglages sont conservés.", 12f, Palette.MUTED))
+        data.addView(label(I18n.t("Efface la clé SHIFU et le forfait enregistrés sur cet appareil. Les réglages sont conservés.", "Deletes the SHIFU key and plan stored on this device. Settings are kept."), 12f, Palette.MUTED))
         val wipe = button("EFFACER LES DONNÉES LOCALES", Palette.RED)
         wipe.setOnClickListener {
             AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("Effacer les données locales ?")
-                .setMessage("Vous devrez coller de nouveau votre clé SSH.")
+                .setMessage(I18n.t("Vous devrez coller de nouveau votre clé SHIFU.", "You will need to paste your SHIFU key again."))
                 .setPositiveButton("Effacer") { _, _ -> resetLocalData() }
                 .setNegativeButton("Annuler", null)
                 .show()
