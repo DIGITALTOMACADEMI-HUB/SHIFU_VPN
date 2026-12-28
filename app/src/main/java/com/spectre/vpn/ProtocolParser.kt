@@ -40,7 +40,7 @@ object ProtocolParser {
         var name = "Trojan"
         val hash = rest.indexOf('#')
         if (hash >= 0) {
-            name = decode(rest.substring(hash + 1)).trim().take(40).ifEmpty { "Trojan" }
+            val rawName = decode(rest.substring(hash + 1)).trim().take(40); name = if (rawName.isEmpty()) "Trojan" else rawName
             rest = rest.substring(0, hash)
         }
         var query = ""
@@ -118,7 +118,7 @@ object ProtocolParser {
         outbound.put("settings", JSONObject().put("servers", JSONArray().put(server)))
         outbound.put("streamSettings", stream)
 
-        val summary = "Trojan • ${network.uppercase()} • ${security.uppercase()}"
+        val summary = "Trojan • ${network.toUpperCase()} • ${security.toUpperCase()}"
         return Result(outbound, summary, null)
     }
 
@@ -176,7 +176,7 @@ object ProtocolParser {
         outbound.put("settings", JSONObject().put("vnext", JSONArray().put(server)))
         outbound.put("streamSettings", stream)
 
-        val summary = "VMess • ${net.uppercase()} • ${if (tls == "tls") "TLS" else "NONE"}"
+        val summary = "VMess • ${net.toUpperCase()} • ${if (tls == "tls") "TLS" else "NONE"}"
         return Result(outbound, summary, null)
     }
 }
