@@ -18,15 +18,15 @@ import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
 
 internal object Palette {
-    var BG = Color.rgb(10, 11, 31)
-    var CARD = Color.rgb(24, 25, 56)
-    var CARD_LIGHT = Color.rgb(34, 35, 72)
-    var STROKE = Color.rgb(56, 58, 104)
-    var FRAME = Color.argb(150, 139, 107, 255)
+    var BG = Color.rgb(8, 18, 36)           // fond bleu nuit
+    var CARD = Color.rgb(16, 32, 58)        // cartes un peu plus claires
+    var CARD_LIGHT = Color.rgb(24, 44, 78)
+    var STROKE = Color.rgb(40, 70, 110)
+    var FRAME = Color.argb(140, 0, 200, 255)
     var TEXT = Color.WHITE
-    var MUTED = Color.rgb(150, 156, 200)
-    var ACCENT = Color.rgb(139, 107, 255)
-    var ACCENT2 = Color.rgb(56, 189, 248)
+    var MUTED = Color.rgb(140, 170, 200)
+    var ACCENT = Color.rgb(0, 200, 255)     // cyan
+    var ACCENT2 = Color.rgb(0, 160, 220)
     /** Le thème est toujours sombre : seules les couleurs d'accent changent. */
     var isDark = true
 
@@ -52,20 +52,20 @@ internal object Palette {
             STROKE = Color.rgb(210, 214, 220)
             TEXT = Color.rgb(30, 32, 40)
             MUTED = Color.rgb(110, 116, 130)
-            ACCENT = Color.rgb(139, 107, 255)
-            ACCENT2 = Color.rgb(56, 189, 248)
-            FRAME = Color.argb(120, 139, 107, 255)
+            ACCENT = Color.rgb(0, 180, 230)
+            ACCENT2 = Color.rgb(0, 140, 200)
+            FRAME = Color.argb(100, 0, 180, 230)
         } else {
-            // Thème par défaut (sombre)
-            BG = Color.rgb(10, 11, 31)
-            CARD = Color.rgb(24, 25, 56)
-            CARD_LIGHT = Color.rgb(34, 35, 72)
-            STROKE = Color.rgb(56, 58, 104)
+            // Thème par défaut (bleu nuit + cyan, style NexoNet)
+            BG = Color.rgb(8, 18, 36)
+            CARD = Color.rgb(16, 32, 58)
+            CARD_LIGHT = Color.rgb(24, 44, 78)
+            STROKE = Color.rgb(40, 70, 110)
             TEXT = Color.WHITE
-            MUTED = Color.rgb(150, 156, 200)
-            ACCENT = Color.rgb(139, 107, 255)
-            ACCENT2 = Color.rgb(56, 189, 248)
-            FRAME = Color.argb(150, 139, 107, 255)
+            MUTED = Color.rgb(140, 170, 200)
+            ACCENT = Color.rgb(0, 200, 255)
+            ACCENT2 = Color.rgb(0, 160, 220)
+            FRAME = Color.argb(140, 0, 200, 255)
         }
     }
 
@@ -239,83 +239,62 @@ class ConnectButton(context: Context) : View(context) {
 
         val cx = width / 2f
         val cy = height / 2f
-        val base = Math.min(width, height) / 2f * 0.58f
+        val base = Math.min(width, height) / 2f * 0.62f
         val on = state == ButtonState.ON
-        val c1 = if (on) Palette.GREEN else Color.rgb(120, 140, 175)
+        val accent = if (on) Palette.GREEN else Palette.ACCENT
 
-        // Halo doux (couches superposées)
-        for (i in 6 downTo 1) {
-            fillPaint.shader = null
-            fillPaint.color = c1
-            fillPaint.alpha = if (on) 16 else 9
-            canvas.drawCircle(cx, cy, base * (1f + 0.62f * i / 6f), fillPaint)
+        // Anneaux concentriques style NexoNet
+        ringPaint.shader = null
+        ringPaint.strokeWidth = 2.5f * density
+        for (i in 0..3) {
+            val r = base * (0.55f + i * 0.18f)
+            ringPaint.color = accent
+            ringPaint.alpha = if (on) 40 + i * 15 else 30 + i * 20
+            canvas.drawCircle(cx, cy, r, ringPaint)
         }
 
-        // Ondes qui pulsent (connecté)
+        // Arc cyan épais (haut-droit) qui tourne en connexion
+        val arcR = base * 0.92f
+        rect.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
+        ringPaint.strokeWidth = 7f * density
+        ringPaint.alpha = 255
+        ringPaint.color = accent
+        val start = if (state == ButtonState.CONNECTING) spin else -40f
+        val sweep = if (state == ButtonState.CONNECTING) 110f else 140f
+        canvas.drawArc(rect, start, sweep, false, ringPaint)
+
+        // Petit arc secondaire
+        ringPaint.strokeWidth = 3.5f * density
+        ringPaint.alpha = 180
+        canvas.drawArc(rect, start + 200f, 50f, false, ringPaint)
+        ringPaint.strokeWidth = 3f * density
+
+        // Ondes si connecté
         if (on) {
             for (i in 0..1) {
                 val p = (pulse + i * 0.5f) % 1f
-                ringPaint.shader = null
                 ringPaint.color = Palette.GREEN
-                ringPaint.alpha = (170 * (1f - p)).toInt()
-                canvas.drawCircle(cx, cy, base + base * 0.5f * p, ringPaint)
+                ringPaint.alpha = (120 * (1f - p)).toInt()
+                canvas.drawCircle(cx, cy, base + base * 0.45f * p, ringPaint)
             }
         }
 
-        // Onde du clic
-        if (burst < 1f) {
-            ringPaint.shader = null
-            ringPaint.color = Palette.ACCENT2
-            ringPaint.alpha = (220 * (1f - burst)).toInt()
-            ringPaint.strokeWidth = (3f + 3f * (1f - burst)) * density
-            canvas.drawCircle(cx, cy, base + base * 0.9f * burst, ringPaint)
-            ringPaint.strokeWidth = 3f * density
-        }
-
-        // Disque
-        fillPaint.color = Color.WHITE
-        fillPaint.alpha = 255
-        fillPaint.shader = if (on) diskOn else diskOff
-        canvas.drawCircle(cx, cy, base, fillPaint)
-        fillPaint.shader = null
-
-        // Anneau dégradé
-        rect.set(cx - base, cy - base, cx + base, cy + base)
-        ringPaint.alpha = 255
-        when (state) {
-            ButtonState.ON -> {
-                ringPaint.shader = null
-                ringPaint.color = Color.argb(110, 255, 255, 255)
-                canvas.drawCircle(cx, cy, base, ringPaint)
-            }
-            ButtonState.CONNECTING -> {
-                ringPaint.shader = null
-                ringPaint.color = Palette.STROKE
-                canvas.drawCircle(cx, cy, base, ringPaint)
-                sweepMatrix.setRotate(spin, cx, cy)
-                ringBusy?.setLocalMatrix(sweepMatrix)
-                ringPaint.shader = ringBusy
-                canvas.drawArc(rect, spin, 100f, false, ringPaint)
-            }
-            ButtonState.OFF -> {
-                // Disque plat, sans anneau
-            }
-        }
-        ringPaint.shader = null
-
-        // Symbole "power"
+        // Symbole power au centre (cyan)
         val hasCaption = caption.isNotEmpty()
-        val r = base * (if (hasCaption) 0.30f else 0.38f)
-        val iy = if (hasCaption) cy - base * 0.16f else cy
-        iconPaint.color = Color.WHITE
+        val r = base * (if (hasCaption) 0.22f else 0.28f)
+        val iy = if (hasCaption) cy - base * 0.08f else cy
+        iconPaint.color = accent
+        iconPaint.strokeWidth = 5f * density
         rect.set(cx - r, iy - r, cx + r, iy + r)
         canvas.drawArc(rect, -50f, 280f, false, iconPaint)
-        canvas.drawLine(cx, iy - r * 1.15f, cx, iy - r * 0.05f, iconPaint)
+        canvas.drawLine(cx, iy - r * 1.2f, cx, iy - r * 0.1f, iconPaint)
+        iconPaint.strokeWidth = 4.5f * density
 
         if (hasCaption) {
             textPaint.typeface = Fonts.bold
-            textPaint.textSize = 17f * density
-            canvas.drawText(caption, cx, cy + base * 0.58f, textPaint)
+            textPaint.textSize = 15f * density
+            textPaint.color = Color.WHITE
+            canvas.drawText(caption, cx, cy + base * 0.52f, textPaint)
         }
     }
 
