@@ -43,12 +43,12 @@ jobs:
       - name: Renommer les APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/*.apk dist/AresVPN-debug.apk
-          cp app/build/outputs/apk/release/*.apk dist/AresVPN-release.apk || true
+          cp app/build/outputs/apk/debug/*.apk dist/SHIFU-VPN-debug.apk
+          cp app/build/outputs/apk/release/*.apk dist/SHIFU-VPN-release.apk || true
 
       - uses: actions/upload-artifact@v4
         with:
-          name: AresVPN-apk
+          name: SHIFU-VPN-apk
           path: dist/*.apk
 
       # Quand tu pousses un tag (ex. v1.1) : l'APK est publié dans l'onglet Releases
