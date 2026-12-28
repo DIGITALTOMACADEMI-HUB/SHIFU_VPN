@@ -260,6 +260,14 @@ class MainActivity : Activity() {
         I18n.init(this)
         window.statusBarColor = Palette.BG
         window.navigationBarColor = Palette.BG
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            val flags = window.decorView.systemUiVisibility
+            if (!Palette.isDark) {
+                window.decorView.systemUiVisibility = flags or android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            } else {
+                window.decorView.systemUiVisibility = flags and android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+            }
+        }
 
         actionBar?.hide()
         sshProfile = AccountManager.loadSsh(this)
@@ -585,6 +593,14 @@ class MainActivity : Activity() {
 
         window.statusBarColor = Palette.BG
         window.navigationBarColor = Palette.BG
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            val flags = window.decorView.systemUiVisibility
+            if (!Palette.isDark) {
+                window.decorView.systemUiVisibility = flags or android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            } else {
+                window.decorView.systemUiVisibility = flags and android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+            }
+        }
 
         // Anciens écrans « token » (Orange/MTN), masqués : on initialise leurs vues pour éviter toute erreur
         tokenInput = EditText(this)
@@ -661,7 +677,7 @@ class MainActivity : Activity() {
         contactsBtn.setOnClickListener { showContactsDialog() }
         bar.addView(contactsBtn, LinearLayout.LayoutParams(dp(48), MATCH))
 
-        topTitle = label("SHIFU VPN", 17f, Palette.TEXT, true)
+        topTitle = label("JOELTOM", 17f, Palette.TEXT, true)
         topTitle.typeface = Fonts.bold
         topTitle.letterSpacing = 0.34f
         topTitle.gravity = Gravity.CENTER
@@ -906,7 +922,7 @@ class MainActivity : Activity() {
             PAGE_SSH -> "ACCÈS SSH"
             PAGE_ALERTS -> "ALERTES"
             PAGE_LOGS -> "HISTORIQUE"
-            else -> "SHIFU VPN"
+            else -> "JOELTOM"
         }
         renderVisiblePage()
         if (index == PAGE_ALERTS) renderAlerts()
@@ -1526,7 +1542,7 @@ class MainActivity : Activity() {
         rows.addView(thinDivider(), LinearLayout.LayoutParams(MATCH, dp(1)))
         rows.addView(settingsRow(IconKind.GEAR, Palette.ACCENT2, I18n.t("Langue", "Language"), I18n.t("Français / English", "Français / English")) { switchLanguage() })
         rows.addView(thinDivider(), LinearLayout.LayoutParams(MATCH, dp(1)))
-        rows.addView(settingsRow(IconKind.GEAR, Palette.ACCENT, I18n.t("Thème / Couleur", "Theme / Color"), I18n.t("Changer l'accent", "Change accent")) { changeTheme() })
+        rows.addView(settingsRow(IconKind.GEAR, Palette.ACCENT, I18n.t("Thème / Couleur", "Theme / Color"), I18n.t("Par défaut / Claire", "Default / Light")) { changeTheme() })
         p.addView(rows, vlp(12))
 
         return p
@@ -2635,7 +2651,7 @@ class MainActivity : Activity() {
 
     // ----- Activation par clé SSH (page, fenêtre de collage) -----
 
-    private val keyRegex = Regex("SSH-[A-Z0-9]{4}(-[A-Z0-9]{4}){3}")
+    private val keyRegex = Regex("SHIFU-[A-Z0-9]{4}(-[A-Z0-9]{4}){3}")
 
     /** Retrouve une clé SSH dans un texte collé (même au milieu d'un message). */
     private fun extractKey(text: String): String? = keyRegex.find(text.toUpperCase())?.value
@@ -2660,7 +2676,7 @@ class MainActivity : Activity() {
         }
         val key = extractKey(raw)
         if (key == null) {
-            onResult(false, "Clé invalide : elle ressemble à SSH-XXXX-XXXX-XXXX-XXXX")
+            onResult(false, "Clé invalide : elle ressemble à SHIFU-XXXX-XXXX-XXXX-XXXX")
             return
         }
         if (!NetUtil.hasNetwork(this)) {
@@ -2719,7 +2735,7 @@ class MainActivity : Activity() {
         top.addView(tt, ttp)
         box.addView(top)
 
-        val input = dialogField("SSH-XXXX-XXXX-XXXX-XXXX", "", false)
+        val input = dialogField("SHIFU-XXXX-XXXX-XXXX-XXXX", "", false)
         input.inputType = InputType.TYPE_CLASS_TEXT or
             InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
             InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
@@ -3156,44 +3172,38 @@ class MainActivity : Activity() {
         box.setPadding(dp(24), dp(22), dp(24), dp(18))
         box.background = neon(26, glassTop, glassBottom, withAlpha(Palette.ACCENT, 200), withAlpha(Palette.STROKE, 255), Palette.ACCENT, 0)
 
-        val title = label(I18n.t("Thème / Couleur d'accent", "Theme / Accent color"), 18f, Palette.TEXT, true)
+        val title = label(I18n.t("Thème / Couleur", "Theme / Color"), 18f, Palette.TEXT, true)
         title.gravity = Gravity.CENTER
         box.addView(title)
-        box.addView(label(I18n.t("Choisissez la couleur principale de l'application.", "Choose the main color of the application."), 13f, Palette.MUTED), vlp(6))
+        box.addView(label(I18n.t("Choisissez le thème : par défaut ou claire.", "Choose the theme: default or light."), 13f, Palette.MUTED), vlp(6))
 
-        val current = AccountManager.getAccent(this)
-        val grid = LinearLayout(this)
-        grid.orientation = LinearLayout.VERTICAL
-        grid.setPadding(0, dp(12), 0, 0)
+        val currentTheme = AccountManager.getTheme(this)
+        val options = listOf(
+            Pair("dark", I18n.t("Par défaut", "Default")),
+            Pair("light", I18n.t("Claire", "Light"))
+        )
 
-        var row: LinearLayout? = null
-        for ((i, choice) in Palette.ACCENT_CHOICES.withIndex()) {
-            if (i % 3 == 0) {
-                row = LinearLayout(this)
-                row.orientation = LinearLayout.HORIZONTAL
-                row.gravity = Gravity.CENTER
-                grid.addView(row, vlp(8))
-            }
-            val item = LinearLayout(this)
-            item.orientation = LinearLayout.VERTICAL
-            item.gravity = Gravity.CENTER_HORIZONTAL
-            item.setPadding(dp(8), dp(6), dp(8), dp(6))
-            item.setOnClickListener {
-                if (choice.first != current) {
-                    changeAppearance(null, choice.first)
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER
+        row.setPadding(0, dp(16), 0, dp(8))
+
+        for ((themeKey, labelText) in options) {
+            val selected = (themeKey == "dark" && currentTheme != "light") || (themeKey == "light" && currentTheme == "light")
+            val btn = button(labelText, if (selected) Palette.ACCENT else Palette.CARD)
+            btn.setTextColor(if (selected) Palette.onAccent(Palette.ACCENT) else Palette.TEXT)
+            val lp = LinearLayout.LayoutParams(0, dp(48), 1f)
+            lp.leftMargin = dp(6)
+            lp.rightMargin = dp(6)
+            btn.setOnClickListener {
+                if (!selected) {
+                    changeAppearance(themeKey, null)
                 }
                 d.dismiss()
             }
-            val dot = View(this)
-            val selected = choice.first == current
-            dot.background = rounded(choice.second, 28, if (selected) Palette.TEXT else Color.TRANSPARENT, if (selected) 3 else 0)
-            item.addView(dot, LinearLayout.LayoutParams(dp(48), dp(48)))
-            val name = label(choice.first.capitalize(), 12f, if (selected) Palette.TEXT else Palette.MUTED, selected)
-            name.gravity = Gravity.CENTER
-            item.addView(name, vlp(4))
-            row?.addView(item, LinearLayout.LayoutParams(0, WRAP, 1f))
+            row.addView(btn, lp)
         }
-        box.addView(grid)
+        box.addView(row)
 
         val close = label(I18n.t("Fermer", "Close"), 14f, Palette.MUTED, true)
         close.gravity = Gravity.CENTER

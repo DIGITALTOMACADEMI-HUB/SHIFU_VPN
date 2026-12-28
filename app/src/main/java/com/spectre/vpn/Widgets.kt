@@ -40,19 +40,33 @@ internal object Palette {
         Pair("orange", Color.rgb(230, 110, 20))
     )
 
-    /** Design « Aurora Glass » : thème unique (nuit violette, verre dépoli, violet et bleu électrique). Les paramètres enregistrés sont ignorés. */
-    @Suppress("UNUSED_PARAMETER")
+    /** Deux thèmes : défaut (nuit violette) et claire. */
     fun apply(theme: String, accent: String, systemNight: Boolean) {
-        isDark = true
-        BG = Color.rgb(10, 11, 31)
-        CARD = Color.rgb(24, 25, 56)
-        CARD_LIGHT = Color.rgb(34, 35, 72)
-        STROKE = Color.rgb(56, 58, 104)
-        TEXT = Color.WHITE
-        MUTED = Color.rgb(150, 156, 200)
-        ACCENT = Color.rgb(139, 107, 255)
-        ACCENT2 = Color.rgb(56, 189, 248)
-        FRAME = Color.argb(150, 139, 107, 255)
+        val light = theme == "light" || theme == "claire"
+        isDark = !light
+        if (light) {
+            // Thème claire
+            BG = Color.rgb(245, 247, 250)
+            CARD = Color.rgb(255, 255, 255)
+            CARD_LIGHT = Color.rgb(240, 242, 245)
+            STROKE = Color.rgb(210, 214, 220)
+            TEXT = Color.rgb(30, 32, 40)
+            MUTED = Color.rgb(110, 116, 130)
+            ACCENT = Color.rgb(139, 107, 255)
+            ACCENT2 = Color.rgb(56, 189, 248)
+            FRAME = Color.argb(120, 139, 107, 255)
+        } else {
+            // Thème par défaut (sombre)
+            BG = Color.rgb(10, 11, 31)
+            CARD = Color.rgb(24, 25, 56)
+            CARD_LIGHT = Color.rgb(34, 35, 72)
+            STROKE = Color.rgb(56, 58, 104)
+            TEXT = Color.WHITE
+            MUTED = Color.rgb(150, 156, 200)
+            ACCENT = Color.rgb(139, 107, 255)
+            ACCENT2 = Color.rgb(56, 189, 248)
+            FRAME = Color.argb(150, 139, 107, 255)
+        }
     }
 
     /** Couleur de texte lisible posée sur une couleur d'accent (sombre sur clair, blanc sur foncé). */
@@ -428,26 +442,20 @@ class SplashView(context: Context) : View(context) {
         val cy = height / 2f - 40f * density
         val r = 62f * density * (0.8f + 0.2f * progress)
 
-        fillPaint.color = Palette.CARD
-        fillPaint.alpha = (255 * progress).toInt()
-        canvas.drawCircle(cx, cy, r, fillPaint)
-
-        ringPaint.color = Palette.STROKE
-        ringPaint.alpha = (255 * progress).toInt()
-        canvas.drawCircle(cx, cy, r, ringPaint)
-
+        // Cercle retiré : uniquement le logo A et l'arc de progression
         ringPaint.color = Palette.ACCENT
         ringPaint.alpha = 255
         rect.set(cx - r, cy - r, cx + r, cy + r)
         canvas.drawArc(rect, spin, 90f, false, ringPaint)
 
         val k = r / 40f
-        ghostPaint.color = Color.WHITE
+        ghostPaint.color = if (Palette.isDark) Color.WHITE else Color.rgb(30, 32, 40)
         ghostPaint.alpha = (255 * progress).toInt()
         canvas.drawPath(aresMarkPath(cx, cy, k), ghostPaint)
 
+        titlePaint.color = Palette.TEXT
         titlePaint.alpha = (255 * progress).toInt()
-        canvas.drawText("SHIFU VPN", cx, cy + r + 56f * density, titlePaint)
+        canvas.drawText("JOELTOM", cx, cy + r + 56f * density, titlePaint)
 
         subPaint.alpha = (200 * progress).toInt()
         canvas.drawText("Connexion sécurisée", cx, cy + r + 84f * density, subPaint)

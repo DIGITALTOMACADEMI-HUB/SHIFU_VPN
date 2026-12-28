@@ -24,12 +24,21 @@ class SplashActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Fonts.init(this)
+        Palette.apply(AccountManager.getTheme(this), AccountManager.getAccent(this), false)
 
         // Pendant l'animation : on prépare déjà le moteur et le tunnel SSH
         SshPrewarm.warm(this)
 
         window.statusBarColor = Palette.BG
         window.navigationBarColor = Palette.BG
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            val flags = window.decorView.systemUiVisibility
+            if (!Palette.isDark) {
+                window.decorView.systemUiVisibility = flags or android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            } else {
+                window.decorView.systemUiVisibility = flags and android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+            }
+        }
 
         val view = SplashView(this)
         setContentView(view)
