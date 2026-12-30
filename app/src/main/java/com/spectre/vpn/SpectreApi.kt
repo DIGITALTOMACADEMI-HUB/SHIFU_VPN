@@ -139,7 +139,8 @@ object SpectreApi {
         val json = r.first ?: return SshResult(null, r.second)
 
         val k = json.optJSONObject("key")
-        val s = json.optJSONObject("ssh")
+        val link = json.optString("xray", "")
+        val s = json.optJSONObject("ssh") ?: if (link.isNotEmpty()) JSONObject() else null
         if (k == null || s == null) return SshResult(null, "invalid_response")
 
         val profile = SshProfile(
@@ -154,9 +155,11 @@ object SpectreApi {
             quotaBytes = k.optLong("quota_octets", 0L),
             usedBytes = k.optLong("consommation_octets", 0L),
             expiresAtMs = isoToMillis(k.optString("expires_at", "")),
-            updatedAt = json.optLong("server_time", System.currentTimeMillis())
+            updatedAt = json.optLong("server_time", System.currentTimeMillis()),
+            link = link,
+            proxy = s.optString("proxy", "")
         )
-        if (profile.host.isEmpty() || profile.username.isEmpty() || profile.expiresAtMs <= 0L) {
+        if ((link.isEmpty() && (profile.host.isEmpty() || profile.username.isEmpty())) || profile.expiresAtMs <= 0L) {
             return SshResult(null, "invalid_response")
         }
         return SshResult(profile, null)
