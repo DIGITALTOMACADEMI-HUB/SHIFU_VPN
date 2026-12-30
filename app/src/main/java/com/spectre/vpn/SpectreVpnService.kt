@@ -201,7 +201,8 @@ class SpectreVpnService : VpnService() {
                 return
             }
             // Tunnel déjà ouvert à l'avance (au lancement de l'app) : connexion quasi instantanée
-            if (!restart) {
+            if (sp.link.isNotEmpty()) sshPort = -1 // Xray : pas de tunnel SSH
+            if (!restart && sp.link.isEmpty()) {
                 val warm = SshPrewarm.take(sp, 4000L)
                 if (warm != null) {
                     val wt = warm.first
@@ -556,6 +557,8 @@ class SpectreVpnService : VpnService() {
         }
         val opts = VpnOptions(AccountManager.getDns(this), AccountManager.getMux(this))
         if (profile == AccountManager.PROFILE_SSH) {
+            val link = AccountManager.loadSsh(this)?.link ?: ""
+            if (link.isNotEmpty()) return ProtocolParser.parse(link).outbound?.let { XrayConfig.custom(it, opts) }
             return if (sshPort > 0) XrayConfig.ssh(sshPort, opts) else null
         }
         if (profile == AccountManager.PROFILE_MTN) {
