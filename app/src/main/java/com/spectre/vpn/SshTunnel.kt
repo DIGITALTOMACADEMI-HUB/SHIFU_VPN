@@ -42,8 +42,11 @@ class SshTunnel(
         var host = profile.host
         var port = profile.port
 
-        if (profile.payload.isNotBlank()) {
-            val r = PayloadRelay(profile.host, profile.port, profile.payload)
+        if (profile.payload.isNotBlank() || profile.proxy.isNotBlank()) {
+            val payload = profile.payload.ifBlank { "CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]" }
+            val r = PayloadRelay(profile.host, profile.port, payload,
+                profile.proxy.substringBeforeLast(':').ifEmpty { profile.host },
+                profile.proxy.substringAfterLast(':').toIntOrNull() ?: profile.port)
             r.start()
             relay = r
             host = "127.0.0.1"
@@ -128,7 +131,9 @@ class SshTunnel(
 class PayloadRelay(
     private val remoteHost: String,
     private val remotePort: Int,
-    payload: String
+    payload: String,
+    private val connectHost: String = remoteHost,
+    private val connectPort: Int = remotePort
 ) {
 
     private val server = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
@@ -197,7 +202,7 @@ class PayloadRelay(
                 sockets.add(remote)
             }
             remote.tcpNoDelay = true
-            remote.connect(InetSocketAddress(remoteHost, remotePort), 15000)
+            remote.connect(InetSocketAddress(connectHost, connectPort), 15000)
 
             val out = remote.getOutputStream()
             for (i in chunks.indices) {
