@@ -22,10 +22,28 @@ object ProtocolParser {
         return when {
             text.startsWith("vless://", ignoreCase = true) -> parseVless(text)
             text.startsWith("trojan://", ignoreCase = true) -> parseTrojan(text)
+            text.startsWith("ss://", ignoreCase = true) -> parseSs(text)
             text.startsWith("vmess://", ignoreCase = true) -> parseVmess(text)
             text.startsWith("{") && text.contains("outbounds") -> Result(null, "JSON Xray complet", null)
             else -> Result(null, null, "Format non reconnu (vless://, vmess://, trojan:// ou JSON Xray)")
         }
+    }
+
+    private fun parseSs(text: String): Result = try {
+        val body = text.substring(5).substringBefore('#').substringBefore('?').trimEnd('/')
+        fun b64(v: String) = String(android.util.Base64.decode(v.replace('-', '+').replace('_', '/'), android.util.Base64.DEFAULT), Charsets.UTF_8)
+        val full = if (body.contains('@')) body else b64(body)
+        var user = decode(full.substringBeforeLast('@'))
+        if (!user.contains(':')) user = b64(user)
+        val hp = full.substringAfterLast('@')
+        val server = JSONObject().put("address", hp.substringBeforeLast(':').trim('[', ']'))
+            .put("port", hp.substringAfterLast(':').toInt())
+            .put("method", user.substringBefore(':')).put("password", user.substringAfter(':'))
+        val outbound = JSONObject().put("tag", "proxy").put("protocol", "shadowsocks")
+            .put("settings", JSONObject().put("servers", JSONArray().put(server)))
+        Result(outbound, "Shadowsocks", null)
+    } catch (e: Exception) {
+        Result(null, null, "Lien Shadowsocks invalide")
     }
 
     private fun parseVless(text: String): Result {
