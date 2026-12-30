@@ -128,6 +128,8 @@ object AccountManager {
         putSecret(context, "ssh_user_enc", p.username)
         putSecret(context, "ssh_pass_enc", p.password)
         putSecret(context, "ssh_payload_enc", if (p.payload.isEmpty()) null else p.payload)
+        putSecret(context, "ssh_link_enc", p.link.ifEmpty { null })
+        putSecret(context, "ssh_proxy_enc", p.proxy.ifEmpty { null })
         prefs(context).edit()
             .putInt("ssh_port", p.port)
             .putString("ssh_label", p.label)
@@ -157,7 +159,9 @@ object AccountManager {
             quotaBytes = p.getLong("ssh_quota", 0L),
             usedBytes = p.getLong("ssh_used", 0L),
             expiresAtMs = p.getLong("ssh_exp", 0L),
-            updatedAt = p.getLong("ssh_updated", 0L)
+            updatedAt = p.getLong("ssh_updated", 0L),
+            link = getSecret(context, "ssh_link_enc") ?: "",
+            proxy = getSecret(context, "ssh_proxy_enc") ?: ""
         )
     }
 
@@ -165,7 +169,7 @@ object AccountManager {
         val e = prefs(context).edit()
         for (name in arrayOf(
             "ssh_key_enc", "ssh_host_enc", "ssh_user_enc", "ssh_pass_enc", "ssh_payload_enc",
-            "ssh_port", "ssh_label", "ssh_plan", "ssh_quota", "ssh_used", "ssh_exp", "ssh_updated",
+            "ssh_link_enc", "ssh_proxy_enc", "ssh_port", "ssh_label", "ssh_plan", "ssh_quota", "ssh_used", "ssh_exp", "ssh_updated",
             "ssh_pending_up", "ssh_pending_down"
         )) {
             e.remove(name)
