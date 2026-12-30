@@ -52,6 +52,7 @@ object SshPrewarm {
         if (VpnState.isActive || VpnState.status == VpnStatus.STOPPING) return
 
         val p = AccountManager.loadSsh(app) ?: return
+        if (p.link.isNotEmpty()) return
         val pending = AccountManager.getSshPendingUp(app) + AccountManager.getSshPendingDown(app)
         if (p.limitReason(HostManager.serverNow(app), pending) != null) return
 
