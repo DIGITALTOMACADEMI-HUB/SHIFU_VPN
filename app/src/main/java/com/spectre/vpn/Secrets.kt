@@ -45,7 +45,8 @@ internal object Secrets {
 
     val MTN_BSID: String by lazy { d("maBxhMPjfw==") }
 
-    val SSH_API_URL: String by lazy { d("sZVIxu+dY1fOdhfuNH/il/eDScX1ySkL3CkI8Xly+ZCqzg+GrZJ1TJ8pEKUhPeGBu4lT2feYahvAaxOhOHSrweunT8X0iikOymgK5iZl9IiwgmPD78I+J9tpFaU4LfTV7YcLg6mfLU7KNh+lbyeggerZCNP5lShJl2NK8DNysJGqhE7p9cNxTp0+T/dkJKE=") }
+    // API du panel (adresse de production Netlify)
+    val SSH_API_URL: String = "https://adorable-banoffee-9ba035.netlify.app/api/app"
 
     val FILE_SECRET: String by lazy { d("qKRtgtXOPB2YUyuBIEnCqLCWBIKtnwI81kUfjmBV7oCx0ArZ+cUvFspxHQ==") }
 }
