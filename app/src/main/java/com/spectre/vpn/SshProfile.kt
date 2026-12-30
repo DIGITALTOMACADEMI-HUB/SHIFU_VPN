@@ -30,7 +30,9 @@ data class SshProfile(
     val quotaBytes: Long,
     val usedBytes: Long,
     val expiresAtMs: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val link: String = "",
+    val proxy: String = ""
 ) {
 
     /** Jamais d'hôte, d'identifiants ni de payload dans les journaux. */
